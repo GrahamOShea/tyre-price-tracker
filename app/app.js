@@ -1,4 +1,5 @@
-import { analyse, isWatched, parseRating, parseSize, pickChecks } from './logic.js';
+import { analyse, isWatched, parseRating, parseSize, pickChecks, prettySize, typeSize } from './logic.js';
+import { drive, nudge, pointAt, shapeTyre } from './tyre.js';
 
 const sb = window.supabase.createClient('https://cyeftspxjxxiahpmswnk.supabase.co', 'sb_publishable_Gqn7bEaMyHyYmOVYeoT1Qg_sf5QVvIg');
 const SHOPS = { 'tyres.ie': 'Tyres.ie', grip500: 'Grip500', tyreleader: 'Tyreleader', 'tyre-guru': 'Tyre-guru' };
@@ -18,6 +19,29 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 const shopLink = (o) => el('a', { href: /^https:\/\//.test(o.url) ? o.url : '#', target: '_blank', rel: 'noopener noreferrer' }, o.shop);
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+// Cross-fades a change to the page where the browser can; otherwise it just happens.
+function change(fn) {
+  if (!document.startViewTransition || calm.matches) return fn();
+  const t = document.startViewTransition(fn);
+  t.ready.catch(() => {}); t.finished.catch(() => {});
+}
+// Runs a price up or down to its new value. The timer guarantees the right figure even in a background tab.
+const lastShown = new Map();
+function rollPrice(node, key, to) {
+  const from = lastShown.get(key) ?? to * 0.6;
+  lastShown.set(key, to);
+  node.textContent = eur(to);
+  if (calm.matches || document.hidden || Math.abs(from - to) < 0.005) return;
+  const begin = performance.now(), length = 650;
+  let over = false;
+  const tick = (t) => { if (over) return; const p = Math.min(1, Math.max(0, (t - begin) / length)); node.textContent = eur(from + (to - from) * (1 - (1 - p) ** 4)); if (p < 1) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  setTimeout(() => { over = true; node.textContent = eur(to); }, length + 50);
+}
+const busy = (on) => { $('go').disabled = on; $('go').textContent = on ? 'Checking…' : 'Check prices'; drive(on); };
+const getQty = () => +document.querySelector('#qty input:checked').value;
 
 const CHECK_COLS = 'id,day,size,source,status,offers,note';
 const SITE = 'https://grahamoshea.github.io/tyre-price-tracker/app/';
@@ -45,6 +69,7 @@ async function loadSize(size) {
   return { ...picked, offers };
 }
 
+let introduced = '';
 async function show(size) {
   const loaded = await loadSize(size);
   if (size !== view.size) return;
@@ -93,11 +118,11 @@ function drawShops() {
   $('shops').replaceChildren(el('ul', {}, Object.entries(SHOPS).map(([id, name]) => {
     const c = data?.latest[id];
     const saved = c ? `${c.offers} prices from ${c.day === today() ? 'today' : dateText(c.day)}${c.note ? ` (${c.note})` : ''}` : 'no saved prices';
-    return el('li', {}, el('b', {}, name), el('span', {}, live[id] ? `${live[id]}${c ? `; ${saved}` : ''}` : saved));
+    return el('li', { className: live[id]?.startsWith('Checking') ? 'busy' : c ? 'has' : '' }, el('b', {}, name), el('span', {}, live[id] ? `${live[id]}${c ? `; ${saved}` : ''}` : saved));
   })));
 }
 
-function tyreRow(t, qty, fit) {
+function tyreRow(t, qty, fit, i) {
   const more = el('div', { className: 'more' });
   const row = el('details', { className: 'tyre' },
     el('summary', {},
@@ -105,6 +130,7 @@ function tyreRow(t, qty, fit) {
       el('span', { className: 'soft' }, `${t.load ?? ''}${t.speed ?? ''} at ${t.shop}`), el('span', { className: 'soft fit' }, `${eur((t.price + fit) * qty)} for ${qty} fitted`),
       t.odd ? el('span', { className: 'soft warn' }, `Much cheaper than the next shop (${eur(t.shops[1].price)}). Check the page before buying.`) : ''),
     more);
+  row.style.setProperty('--i', Math.min(i, 9));
   row.addEventListener('toggle', async () => {
     if (!row.open || more.childElementCount) return;
     more.append(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Shop'), el('th', {}, 'Each'), el('th', {}, `${qty} fitted`))),
@@ -128,31 +154,37 @@ function drawResults() {
   const out = $('results');
   if (!data) return out.replaceChildren();
   if (!data.offers.length) return out.replaceChildren(el('p', {}, checking ? 'Prices will appear here as each shop answers.' : Object.keys(live).length ? `No prices found for ${view.size}. See what each shop answered above.` : `No prices saved for ${view.size} yet. Press Check prices.`));
-  const qty = +$('qty').value, fit = settings.fitting.perTyre;
+  const fresh = introduced !== view.size + view.season;
+  introduced = view.size + view.season;
+  const qty = getQty(), fit = settings.fitting.perTyre;
   const a = analyse({ ...data, mine: own(), rating: view.rating, settings });
   const parts = [];
 
-  parts.push(el('h2', {}, `${view.size}${a.zone.car ? `, ${a.zone.car}` : ''}`),
+  parts.push(el('h2', { className: 'title' }, `${view.size}${a.zone.car ? `, ${a.zone.car}` : ''}`),
     el('p', { className: 'soft' }, a.zone.minLoad ? `Showing tyres rated ${a.zone.minLoad}${a.zone.minSpeed} or higher.` : 'Showing every load and speed rating. Add your minimum rating to leave out tyres that don\'t suit your car.'), editPanel());
 
   for (const w of a.watched) {
-    const best = w.shops[0];
+    const best = w.shops[0], total = el('span', { className: 'figure' });
+    if (best) rollPrice(total, `${view.size}|${w.brand}|${w.model}`, (best.price + fit) * qty);
     const moved = w.change === null ? '' : Math.abs(w.change) < 0.005 ? 'Same as the check before.' : `${w.change < 0 ? 'Down' : 'Up'} ${eur(Math.abs(w.change))} each since the check before.`;
     parts.push(el('section', { className: 'watch' }, el('h2', {}, `${w.brand} ${w.model}`),
-      best ? [el('p', { className: 'big' }, `${eur((best.price + fit) * qty)} for ${qty} fitted`), el('p', {}, `${eur(best.price)} each at `, shopLink(best), '. ', el('span', { className: w.change < 0 ? 'down' : '' }, moved)),
+      best ? [el('p', { className: 'big' }, total, ` for ${qty} fitted`), el('p', {}, `${eur(best.price)} each at `, shopLink(best), '. ', el('span', { className: w.change < 0 ? 'down' : '' }, moved)),
         w.shops.length > 1 ? el('p', { className: 'soft' }, 'Also: ', w.shops.slice(1, 5).map((o, i) => [i ? ', ' : '', shopLink(o), ` ${eur(o.price)}`]).flat()) : '']
         : el('p', {}, 'No price found that meets your rating in the latest check.')));
   }
 
   parts.push(el('div', { className: 'seasons', role: 'group', 'aria-label': 'Season' }, Object.entries(SEASONS).map(([id, name]) =>
-    el('button', { type: 'button', className: 'plain', 'aria-pressed': String(view.season === id), onclick: () => { view.season = id; view.open = {}; drawResults(); } }, name))));
+    el('button', { type: 'button', className: 'plain', 'aria-pressed': String(view.season === id), onclick: () => change(() => { view.season = id; view.open = {}; drawResults(); out.querySelector('.seasons [aria-pressed="true"]')?.focus({ preventScroll: true }); }) }, view.season === id ? el('i', { className: 'pill' }) : '', el('span', {}, name)))));
 
+  const tiers = el('div', { className: 'tiers' });
+  parts.push(tiers);
   for (const [tier, name] of Object.entries(TIERS)) {
     const list = a.tyres.filter((t) => t.season === view.season && t.tier === tier), max = view.open[tier] ? list.length : 5;
-    parts.push(el('h2', {}, name));
-    if (!list.length) parts.push(el('p', { className: 'soft' }, 'None found.'));
-    parts.push(el('div', {}, list.slice(0, max).map((t) => tyreRow(t, qty, fit))));
-    if (list.length > max) parts.push(el('p', {}, el('button', { type: 'button', className: 'plain', onclick: () => { view.open[tier] = true; drawResults(); } }, `Show all ${list.length}`)));
+    const col = el('section', { className: `tier ${tier}` }, el('h2', {}, name));
+    tiers.append(col);
+    if (!list.length) col.append(el('p', { className: 'soft' }, 'None found.'));
+    col.append(...list.slice(0, max).map((t, i) => tyreRow(t, qty, fit, i)));
+    if (list.length > max) col.append(el('p', {}, el('button', { type: 'button', className: 'plain', onclick: () => { view.open[tier] = true; drawResults(); } }, `Show all ${list.length}`)));
   }
 
   if (a.drops.length) {
@@ -165,6 +197,7 @@ function drawResults() {
   if (a.extras) notes.push(`${a.extras} run-flat, ex-demo, remould or old-stock offers are left out.`);
   parts.push(el('h2', {}, 'About these prices'), notes.map((n) => el('p', { className: 'soft' }, n)),
     el('p', { className: 'soft' }, 'Oponeo blocks automated checks. ', el('a', { href: `https://www.oponeo.ie/tyres/${view.size.replace(/[/ ]+/g, '-').toLowerCase()}`, target: '_blank', rel: 'noopener noreferrer' }, 'Look at this size on their site'), '.'));
+  out.classList.toggle('fresh', fresh);
   out.replaceChildren(...parts.flat());
 }
 
@@ -204,11 +237,11 @@ async function search(size, rating, check) {
   const mine = ++run;
   Object.assign(view, { size, rating, open: {} });
   live = {}; data = null; checking = check;
-  $('size').value = size;
+  setSize(size); nudge(3);
   $('rating').value = rating ? `${rating.minLoad}${rating.minSpeed}` : '';
   $('search-error').textContent = '';
   $('results').replaceChildren(el('p', { className: 'soft' }, 'Loading saved prices…'));
-  $('go').disabled = check;
+  busy(check);
   try {
     const first = show(size);
     if (check) {
@@ -218,11 +251,39 @@ async function search(size, rating, check) {
     }
     await first;
   } catch { if (mine === run) $('search-error').textContent = 'Prices could not be loaded. Check your connection and try again.'; }
-  finally { if (mine === run) { checking = false; $('go').disabled = false; } }
+  finally { if (mine === run) { checking = false; busy(false); } }
 }
 
+// ---- the size box ----
+let boxed = '';
+function setSize(size) {
+  const z = /^(\d{3})\/(\d{2,3}) R(\d{2})$/.exec(size);
+  $('size').value = boxed = size ? prettySize(size) : '';
+  if (z) shapeTyre({ width: z[1], profile: z[2], rim: z[3] }, size);
+}
+const showPart = (part) => { $('parts').dataset.part = part; pointAt(part); };
+function partAtCaret() {
+  const n = $('size').value.slice(0, $('size').selectionStart).replace(/\D/g, '').length;
+  showPart(n < 3 ? 'width' : n < 5 ? 'profile' : 'rim');
+}
+$('size').addEventListener('input', (e) => {
+  const box = $('size'), type = e.inputType ?? '';
+  const pasted = type.startsWith('delete') ? null : parseSize(box.value);
+  if (pasted?.min) $('rating').value = pasted.min; // "205/55 R16 91V" pasted in one go
+  const r = typeSize(box.value, box.selectionStart, boxed, type === 'deleteContentForward' ? 'forward' : type.startsWith('delete') ? 'back' : '');
+  const grew = r.value.length > boxed.length;
+  box.value = boxed = r.value;
+  box.setSelectionRange(r.caret, r.caret);
+  shapeTyre(r, [r.width, r.profile && `/${r.profile}`, r.rim && ` R${r.rim}`].join('') || '205/55 R16');
+  nudge(grew ? 1.3 : -1.3);
+  partAtCaret();
+});
+for (const type of ['focus', 'click', 'keyup']) $('size').addEventListener(type, partAtCaret);
+$('size').addEventListener('blur', () => showPart(''));
+$('rating').addEventListener('input', () => { const b = $('rating'), at = b.selectionStart; b.value = b.value.toUpperCase(); b.setSelectionRange(at, at); });
+
 // The choice is remembered on this device.
-$('qty').addEventListener('change', () => { localStorage.setItem('tyre-qty', $('qty').value); if (settings) drawResults(); });
+$('qty').addEventListener('change', () => { localStorage.setItem('tyre-qty', getQty()); if (settings) drawResults(); });
 
 $('search').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -285,7 +346,7 @@ async function askForCode(enrolled) {
   }
   $('code-title').textContent = enrolled ? 'Enter your code' : 'Set up your authenticator app';
   $('enroll').hidden = enrolled;
-  $('code').hidden = false;
+  $('code').hidden = false; nudge(4);
   if (enrolled) $('otp').focus();
 }
 
@@ -333,7 +394,7 @@ $('invite').addEventListener('submit', async (e) => {
 // ---- choosing the screen ----
 async function start() {
   run++; data = null; live = {}; view.size = '';
-  $('results').replaceChildren(); $('shops').replaceChildren(); $('size').value = ''; $('rating').value = ''; $('go').disabled = false;
+  $('results').replaceChildren(); $('shops').replaceChildren(); setSize(''); introduced = ''; $('rating').value = ''; busy(false);
   await loadSizes();
   if (sizes[0]) await search(sizes[0].size, null, false);
   else $('results').replaceChildren(el('p', {}, 'Your list is empty. Enter a tyre size and press Check prices to start it. Only you can see your list on this site.'));
@@ -356,7 +417,8 @@ async function enter(session) {
   shownFor = key;
   run++; data = null; live = {}; sizes = []; settings = undefined; view.size = '';
   for (const x of ['results', 'shops', 'recent', 'people-list', 'invite-link']) $(x).replaceChildren();
-  for (const x of ['join', 'code', 'tool', 'notice', 'people']) $(x).hidden = true;
+  introduced = ''; lastShown.clear(); drive(false);
+  for (const x of ['join', 'code', 'search', 'tool', 'notice', 'people']) $(x).hidden = true;
   $('people').open = false;
   $('signin').hidden = !!id; $('signout').hidden = !id;
   if (!id) return;
@@ -366,9 +428,9 @@ async function enter(session) {
     if (aal?.currentLevel !== 'aal2') return await askForCode(aal?.nextLevel === 'aal2');
     settings = (await ask(sb.from('settings').select('data').single())).data;
     const saved = localStorage.getItem('tyre-qty');
-    $('qty').value = /^[1-4]$/.test(saved) ? saved : String(settings.quantity);
+    document.querySelector(`#qty input[value="${/^[1-4]$/.test(saved) ? saved : settings.quantity}"]`).checked = true;
     $('people').hidden = member.role !== 'owner';
-    $('tool').hidden = false;
+    $('search').hidden = false; $('tool').hidden = false; nudge(5);
     await start();
   } catch { shownFor = undefined; $('notice').textContent = 'Could not load your account. Refresh the page to try again.'; $('notice').hidden = false; }
 }

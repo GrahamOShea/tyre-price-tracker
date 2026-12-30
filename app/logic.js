@@ -9,6 +9,35 @@ export function parseSize(s) {
   return m && { size: `${m[1]}/${m[2]} R${m[3]}`, min: m[4] ? m[4] + m[5].toUpperCase() : '' };
 }
 
+// "235/45 R20" -> "235 / 45 / R20", the way the size box shows it.
+export const prettySize = (size) => size.replace(/^(\d{3})\/(\d{2,3}) R(\d{2})$/, '$1 / $2 / R$3');
+
+// Formats the size box after each keystroke. raw and caret are what the browser left behind, prev is what the box
+// showed before, and removing is '', 'back' or 'forward'. Only digits count: the slashes and the R are filled in.
+export function typeSize(raw, caret, prev = '', removing = '') {
+  let d = raw.replace(/\D/g, ''), before = raw.slice(0, caret).replace(/\D/g, '').length;
+  const atEnd = caret >= raw.length;
+  // Deleting a slash or space takes the digit next to it too, so the key never seems stuck.
+  if (removing && d === prev.replace(/\D/g, '') && !/R$/.test(prev)) {
+    if (removing === 'forward') d = d.slice(0, before) + d.slice(before + 1);
+    else if (before) { d = d.slice(0, before - 1) + d.slice(before); before--; }
+  }
+  if (d.length > 7 && !atEnd) d = d.slice(0, before) + d.slice(before + 1); // typing in the middle replaces
+  d = d.slice(0, 7);
+  const width = d.slice(0, 3), profile = d.slice(3, 5), rim = d.slice(5);
+  const r = rim || (!removing && d.length === 5 && /r/i.test(raw)) ? `R${rim}` : '';
+  let value = width;
+  if (profile || (width.length === 3 && !removing)) value += ` / ${profile}`;
+  if (r || (profile.length === 2 && !removing)) value += ` / ${r}`;
+  let at = value.length;
+  if (!atEnd) {
+    at = 0;
+    for (let n = 0; n < before && at < value.length; at++) if (/\d/.test(value[at])) n++;
+    if (!removing) while (at < value.length && /\D/.test(value[at])) at++;
+  }
+  return { value, caret: at, width, profile, rim };
+}
+
 export function parseRating(s) {
   const m = /^\s*(\d{2,3})\s*([A-Z])\s*$/i.exec(s);
   return m && SPEEDS.includes(m[2].toUpperCase()) ? { minLoad: +m[1], minSpeed: m[2].toUpperCase() } : null;
