@@ -88,7 +88,7 @@ function drawResults() {
   const out = $('results');
   if (!data) return out.replaceChildren();
   if (!data.offers.length) return out.replaceChildren(el('p', {}, checking ? 'Prices will appear here as each shop answers.' : Object.keys(live).length ? `No prices found for ${view.size}. See what each shop answered above.` : `No prices saved for ${view.size} yet. Press Check prices.`));
-  const qty = settings.quantity, fit = settings.fitting.perTyre;
+  const qty = +$('qty').value, fit = settings.fitting.perTyre;
   const a = analyse({ ...data, size: view.size, rating: view.rating, settings });
   const parts = [];
 
@@ -120,7 +120,7 @@ function drawResults() {
       el('tbody', {}, a.drops.map((o) => el('tr', {}, el('td', {}, `${o.brand} ${o.model} ${o.load}${o.speed}, `, shopLink(o)), el('td', {}, eur(o.was)), el('td', {}, el('b', { className: 'down' }, eur(o.price))))))));
   } else if (a.compared) parts.push(el('h2', {}, 'Price drops since the check before'), el('p', { className: 'soft' }, 'None of €3 or more.'));
 
-  const notes = [`"Fitted" adds €${fit} a tyre, an estimate from ${settings.fitting.source}. It leaves out ${settings.fitting.notIncluded}.`, 'Delivery is assumed free for a full set. Confirm it at checkout.'];
+  const notes = [`"Fitted" adds €${fit} a tyre, an estimate from ${settings.fitting.source}. It leaves out ${settings.fitting.notIncluded}.`, qty === 1 ? 'Delivery is not included. Some shops charge it on a single tyre, so check at checkout.' : `Delivery is assumed free for ${qty} tyres. Confirm it at checkout.`];
   if (a.unclear) notes.push(`${a.unclear} tyres are left out because no shop says which season they are for.`);
   if (a.extras) notes.push(`${a.extras} run-flat, ex-demo, remould or old-stock offers are left out.`);
   parts.push(el('h2', {}, 'About these prices'), notes.map((n) => el('p', { className: 'soft' }, n)),
@@ -187,6 +187,9 @@ async function drawRecent() {
   $('recent').replaceChildren(...sizes.map((s) => el('button', { type: 'button', className: 'plain', onclick: () => search(s, null, false) }, s)));
 }
 
+// The choice is remembered on this device.
+$('qty').addEventListener('change', () => { localStorage.setItem('tyre-qty', $('qty').value); if (settings) drawResults(); });
+
 $('search').addEventListener('submit', (e) => {
   e.preventDefault();
   const z = parseSize($('size').value), text = $('rating').value.trim() || z?.min || '', rating = text ? parseRating(text) : null;
@@ -217,6 +220,8 @@ async function enter(session) {
     const member = await ask(sb.from('members').select('user_id').maybeSingle());
     if (!member) { $('notice').textContent = 'You are signed in, but this account has not been given access yet.'; $('notice').hidden = false; return; }
     settings = (await ask(sb.from('settings').select('data').single())).data;
+    const saved = localStorage.getItem('tyre-qty');
+    $('qty').value = /^[1-4]$/.test(saved) ? saved : String(settings.quantity);
     $('tool').hidden = false;
     await drawRecent();
     if (settings.sizes[0]) await search(settings.sizes[0].size, null, false);
