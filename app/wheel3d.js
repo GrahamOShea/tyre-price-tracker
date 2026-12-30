@@ -35,7 +35,7 @@ void main() {
 const FRAG = `#version 300 es
 precision highp float;
 in vec3 vObj, vN, vP; in float vTag, vPart; out vec4 o;
-uniform int uMat; uniform float uSpin, uRb, uR, uHw, uLip, uDisc, uFace; uniform vec3 uGlow; uniform sampler2D uText, uMark;
+uniform int uMat; uniform float uSpin, uRb, uR, uHw, uLip, uDisc, uFace; uniform vec3 uGlow; uniform sampler2D uText;
 const float PI = 3.14159265;
 const vec3 YELLOW = vec3(1.0, 0.60, 0.03), RED = vec3(.56, .005, .008);
 float sat(float x) { return clamp(x, 0., 1.); }
@@ -168,8 +168,6 @@ void main() {
       for (int i = 0; i < 3; i++) { float d = length(vec2((ang - float(i - 1) * .41) * 172., mm - 159.5)); ao *= 1. - .34 * smoothstep(5., .5, abs(d - 32.)) * step(174., mm) * step(.12, side + step(1., abs(float(i - 1)))); }
       float hole = min(length(vec2((side - .255) * 201., mm - 199.5)), length(vec2((side - .53) * 201., mm - 199.5))); // where the pins go in
       ao *= 1. - .85 * smoothstep(3.4, 2.6, hole) * front;
-      vec2 mark = vec2(.5 - ang / .92, (mm - 146.) / 26.);
-      if (mark.x > 0. && mark.x < 1. && mark.y > 0. && mark.y < 1. && front > .5) { float ink = texture(uMark, mark).r; base = mix(base, vec3(.86), ink); rough = mix(rough, .3, ink); }
     }
     if (vPart < .5) { // paint under clear lacquer: deep colour, with only the brightest lights showing as reflections
       vec3 shine = studio(reflect(-v, n), .02); float f = .035 + .5 * pow(1. - sat(dot(n, v)), 5.);
@@ -354,16 +352,6 @@ export function makeWheel(canvas) {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet); gl.generateMipmap(gl.TEXTURE_2D);
   }
-
-  // White lettering on the caliper, on its own small sheet.
-  const mark = document.createElement('canvas'), ink = mark.getContext('2d');
-  mark.width = 1024; mark.height = 160;
-  ink.fillStyle = '#000'; ink.fillRect(0, 0, 1024, 160); ink.fillStyle = '#fff'; ink.textAlign = 'center'; ink.textBaseline = 'middle';
-  ink.font = '700 104px "Segoe UI", "Helvetica Neue", Roboto, Arial, sans-serif'; ink.letterSpacing = '6px'; ink.fillText('six pot', 512, 78);
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mark); gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.uniform1i(u.uMark, 1); gl.activeTexture(gl.TEXTURE0);
 
   return function draw({ width, bead, outer, turn, glow, label }) {
     const box = canvas.clientWidth * Math.min(2, devicePixelRatio || 1) | 0;
