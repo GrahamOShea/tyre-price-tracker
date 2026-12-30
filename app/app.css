@@ -1,0 +1,51 @@
+:root { color-scheme: light dark; --bg: #f4f5f3; --card: #fff; --ink: #1d2321; --soft: #56605c; --line: #cfd5d1; --mark: #ffd23f; --mark-ink: #1d2321; --down: #1b6b3a; --bad: #a3261b; }
+@media (prefers-color-scheme: dark) { :root { --bg: #171b1a; --card: #202625; --ink: #edf0ee; --soft: #a5afaa; --line: #3a4440; --down: #7bd19a; --bad: #ff9d92; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+header, main { max-width: 52rem; margin: 0 auto; padding: 0 1rem; }
+header { display: flex; justify-content: space-between; align-items: center; padding-top: 1.25rem; }
+main { padding-bottom: 4rem; }
+h1 { font-size: 1.5rem; margin: 0; letter-spacing: -0.01em; }
+h2 { font-size: 1.25rem; margin: 2rem 0 0.5rem; line-height: 1.3; }
+h3 { font-size: 1.05rem; margin: 1.5rem 0 0.25rem; }
+p { margin: 0.5rem 0; }
+label { display: block; font-size: 0.9rem; color: var(--soft); }
+input { display: block; width: 100%; margin-top: 0.25rem; padding: 0.6rem 0.7rem; font: inherit; font-size: 1.05rem; color: var(--ink); background: var(--card); border: 1px solid var(--soft); border-radius: 4px; }
+button { font: inherit; cursor: pointer; border-radius: 4px; min-height: 2.75rem; }
+button.main { background: var(--mark); color: var(--mark-ink); border: 0; font-weight: 700; padding: 0.6rem 1.2rem; }
+button.main:disabled { opacity: 0.6; cursor: default; }
+button.plain { background: none; color: var(--ink); border: 1px solid var(--line); padding: 0.3rem 0.8rem; }
+button.plain[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+:focus-visible { outline: 3px solid #3b82f6; outline-offset: 2px; }
+a { color: inherit; }
+#signin { max-width: 22rem; margin-top: 2rem; display: grid; gap: 1rem; }
+#signin h2 { margin: 0; }
+#search { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-top: 1.25rem; }
+#search .grow { flex: 1 1 12rem; }
+#search label:not(.grow) { flex: 1 1 9rem; }
+.error { color: var(--bad); flex-basis: 100%; margin: 0; }
+.error:empty { display: none; }
+#recent, .seasons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
+#shops ul { list-style: none; margin: 1.25rem 0 0; padding: 0.75rem 0; border-block: 1px solid var(--line); display: grid; gap: 0.3rem; font-size: 0.95rem; }
+#shops li { display: grid; grid-template-columns: 7rem 1fr; gap: 0.5rem; }
+#shops b { font-weight: 600; }
+.soft { color: var(--soft); font-size: 0.92rem; }
+.watch { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 1rem; margin-top: 1.5rem; }
+.watch h2 { margin: 0; }
+.big { font-size: 1.9rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.down { color: var(--down); }
+.tyre { border-top: 1px solid var(--line); }
+.tyre:last-of-type { border-bottom: 1px solid var(--line); }
+.tyre summary { display: grid; grid-template-columns: 1fr auto; gap: 0.1rem 1rem; padding: 0.7rem 0.25rem; cursor: pointer; list-style: none; }
+.tyre summary::-webkit-details-marker { display: none; }
+.tyre summary:hover { background: var(--card); }
+.tyre .name { font-weight: 600; overflow-wrap: anywhere; }
+.tyre .price { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.tyre .fit { text-align: right; font-variant-numeric: tabular-nums; }
+.tyre .warn { grid-column: 1 / -1; }
+.more { padding: 0 0.25rem 1rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+th { text-align: left; font-weight: 600; color: var(--soft); }
+th, td { padding: 0.35rem 0.5rem 0.35rem 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+th:not(:first-child), td:not(:first-child) { text-align: right; padding-right: 0; padding-left: 0.5rem; }
