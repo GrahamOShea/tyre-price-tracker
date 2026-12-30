@@ -48,8 +48,11 @@ export function pickChecks(checks) {
   return { latest, before };
 }
 
-export function analyse({ size, rating, settings, latest, before, offers }) {
-  const zone = { watch: [], ...(settings.sizes.find((s) => s.size === size) ?? {}), ...(rating ?? {}) };
+export const isWatched = (w, o) => (w.ean && o.ean === w.ean) || (norm(o.brand) === norm(w.brand) && norm(o.model) === norm(w.model));
+
+// mine: this person's own saved entry for the size.
+export function analyse({ mine, rating, settings, latest, before, offers }) {
+  const zone = { watch: mine?.watch ?? [], car: mine?.car, minLoad: mine?.min_load, minSpeed: mine?.min_speed, ...(rating ?? {}) };
   const tierOf = (o) => ['premium', 'mid'].find((t) => settings.tiers[t].some((b) => norm(b) === norm(o.brand))) ?? 'budget';
   const rows = offers.map((o) => ({ ...o, price: +o.price }));
   fillSeasons(rows);
@@ -68,7 +71,7 @@ export function analyse({ size, rating, settings, latest, before, offers }) {
   }).sort((a, b) => a.price - b.price);
 
   const watched = zone.watch.map((w) => {
-    const isIt = (o) => (w.ean && o.ean === w.ean) || (norm(o.brand) === norm(w.brand) && norm(o.model) === norm(w.model));
+    const isIt = (o) => isWatched(w, o);
     const found = normal.filter(isIt).sort((a, b) => a.price - b.price);
     const shops = found.filter((o, i) => found.findIndex((x) => x.shop === o.shop) === i);
     const past = earlier.filter(isIt).map((o) => o.price);

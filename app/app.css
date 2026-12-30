@@ -19,8 +19,17 @@ button.plain { background: none; color: var(--ink); border: 1px solid var(--line
 button.plain[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 :focus-visible { outline: 3px solid #3b82f6; outline-offset: 2px; }
 a { color: inherit; }
-#signin { max-width: 22rem; margin-top: 2rem; display: grid; gap: 1rem; }
-#signin h2 { margin: 0; }
+#signin, #join, #code { max-width: 22rem; margin-top: 2rem; display: grid; gap: 1rem; }
+#signin h2, #join h2, #code h2 { margin: 0; }
+#qr { display: block; background: #fff; padding: 8px; border-radius: 4px; }
+#secret { font-family: Consolas, monospace; overflow-wrap: anywhere; color: var(--ink); }
+#people { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
+#people > summary, .edit > summary { cursor: pointer; font-weight: 600; padding: 0.5rem 0; }
+#invite, .edit form { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin: 0.75rem 0; }
+#invite .grow, .edit label { flex: 1 1 10rem; }
+#invite-link input { font-size: 0.9rem; }
+.person { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; border-top: 1px solid var(--line); padding: 0.6rem 0; }
+.person span { flex: 1 1 10rem; overflow-wrap: anywhere; }
 #search { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-top: 1.25rem; }
 #search .grow { flex: 1 1 12rem; }
 #search label:not(.grow) { flex: 1 1 9rem; }

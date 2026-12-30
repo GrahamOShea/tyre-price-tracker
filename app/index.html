@@ -20,6 +20,25 @@
     <button class="main">Sign in</button>
     <p id="signin-error" class="error" role="alert"></p>
   </form>
+  <form id="join" hidden>
+    <h2 id="join-title"></h2>
+    <p id="join-help"></p>
+    <label id="join-email-row">Email <input id="join-email" type="email" autocomplete="username"></label>
+    <label>New password (10 characters or more) <input id="join-password" type="password" autocomplete="new-password" minlength="10" required></label>
+    <button class="main">Continue</button>
+    <p id="join-error" class="error" role="alert"></p>
+  </form>
+  <form id="code" hidden>
+    <h2 id="code-title"></h2>
+    <div id="enroll" hidden>
+      <p>Open an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator, and scan this:</p>
+      <img id="qr" alt="QR code for your authenticator app" width="200" height="200">
+      <p class="soft">Can't scan it? Add this key to the app by hand: <span id="secret"></span></p>
+    </div>
+    <label>6-digit code from your authenticator app <input id="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required></label>
+    <button class="main">Confirm</button>
+    <p id="code-error" class="error" role="alert"></p>
+  </form>
   <p id="notice" role="alert" hidden></p>
   <div id="tool" hidden>
     <form id="search">
@@ -29,9 +48,20 @@
       <button class="main" id="go">Check prices</button>
       <p id="search-error" class="error" role="alert"></p>
     </form>
-    <div id="recent" aria-label="Saved sizes"></div>
+    <div id="recent" role="group" aria-label="Your sizes"></div>
     <section id="shops" aria-live="polite"></section>
     <div id="results"></div>
+    <details id="people" hidden>
+      <summary>People with access</summary>
+      <form id="invite">
+        <label class="grow">Friend's name <input id="invite-name" maxlength="60" autocomplete="off" required></label>
+        <button class="main">Create invite link</button>
+      </form>
+      <p id="people-error" class="error" role="alert"></p>
+      <div id="invite-link" aria-live="polite"></div>
+      <div id="people-list"></div>
+      <p class="soft">This page never shows you what other people search for.</p>
+    </details>
   </div>
 </main>
 <script src="supabase.js"></script>

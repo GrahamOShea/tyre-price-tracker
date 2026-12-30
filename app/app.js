@@ -1,4 +1,4 @@
-import { analyse, parseRating, parseSize, pickChecks } from './logic.js';
+import { analyse, isWatched, parseRating, parseSize, pickChecks } from './logic.js';
 
 const sb = window.supabase.createClient('https://cyeftspxjxxiahpmswnk.supabase.co', 'sb_publishable_Gqn7bEaMyHyYmOVYeoT1Qg_sf5QVvIg');
 const SHOPS = { 'tyres.ie': 'Tyres.ie', grip500: 'Grip500', tyreleader: 'Tyreleader', 'tyre-guru': 'Tyre-guru' };
@@ -19,7 +19,10 @@ function el(tag, props = {}, ...kids) {
 }
 const shopLink = (o) => el('a', { href: /^https:\/\//.test(o.url) ? o.url : '#', target: '_blank', rel: 'noopener noreferrer' }, o.shop);
 
-let settings, view = { size: '', rating: null, season: 'summer', open: {} }, live = {}, run = 0, data = null, checking = false;
+const CHECK_COLS = 'id,day,size,source,status,offers,note';
+const SITE = 'https://grahamoshea.github.io/tyre-price-tracker/app/';
+
+let settings, sizes = [], view = { size: '', rating: null, season: 'summer', open: {} }, live = {}, run = 0, data = null, checking = false;
 
 async function ask(query) {
   const { data, error } = await query;
@@ -28,7 +31,7 @@ async function ask(query) {
 }
 
 async function loadSize(size) {
-  const checks = await ask(sb.from('checks').select('*').eq('size', size).order('day', { ascending: false }).limit(200));
+  const checks = await ask(sb.from('checks').select(CHECK_COLS).eq('size', size).order('day', { ascending: false }).limit(200));
   const picked = pickChecks(checks);
   const ids = [...Object.values(picked.latest), ...Object.values(picked.before)].map((c) => c.id);
   const offers = [];
@@ -48,6 +51,41 @@ async function show(size) {
   data = loaded;
   drawShops();
   drawResults();
+}
+
+const own = () => sizes.find((s) => s.size === view.size);
+
+async function loadSizes() {
+  sizes = await ask(sb.from('user_sizes').select('size,car,min_load,min_speed,watch').order('added_on').order('size'));
+  $('recent').replaceChildren(...sizes.map((s) => el('button', { type: 'button', className: 'plain', onclick: () => search(s.size, null, false) }, s.car ? `${s.size}, ${s.car}` : s.size)));
+}
+
+async function saveOwn(change) {
+  try {
+    await ask(sb.from('user_sizes').update(change).eq('size', view.size));
+    await loadSizes();
+    drawResults();
+  } catch { $('search-error').textContent = 'That could not be saved. Try again.'; }
+}
+
+function editPanel() {
+  const mine = own();
+  if (!mine) return '';
+  const car = el('input', { value: mine.car, maxLength: 60, placeholder: 'Nissan Qashqai' }), min = el('input', { value: mine.min_load ? `${mine.min_load}${mine.min_speed}` : '', placeholder: '91V' });
+  const error = el('p', { className: 'error', role: 'alert' });
+  const form = el('form', {}, el('label', {}, 'Car ', car), el('label', {}, 'Minimum rating ', min), el('button', { className: 'plain' }, 'Save'),
+    el('button', { type: 'button', className: 'plain', onclick: async () => {
+      if (!confirm(`Remove ${mine.size} from your list? You will lose its price history.`)) return;
+      try { await ask(sb.from('user_sizes').delete().eq('size', mine.size)); await start(); } catch { error.textContent = 'That could not be removed. Try again.'; }
+    } }, 'Remove from my list'), error);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const r = min.value.trim() ? parseRating(min.value) : null;
+    if (min.value.trim() && !r) return (error.textContent = 'Enter a rating like 91V, or leave it empty.');
+    view.rating = null; $('rating').value = '';
+    saveOwn({ car: car.value.trim(), min_load: r?.minLoad ?? null, min_speed: r?.minSpeed ?? null });
+  });
+  return el('details', { className: 'edit' }, el('summary', {}, 'Edit this size'), form);
 }
 
 function drawShops() {
@@ -80,6 +118,8 @@ function tyreRow(t, qty, fit) {
       more.append(el('h3', {}, 'Best price by date'), best.size < 2 ? el('p', { className: 'soft' }, 'Only checked on one day so far.')
         : el('table', {}, el('tbody', {}, [...best.values()].slice(0, 12).map((p) => el('tr', {}, el('td', {}, dateText(p.day)), el('td', {}, eur(+p.price)), el('td', {}, p.shop))))));
     } catch { more.append(el('p', { className: 'soft' }, 'Price history could not be loaded.')); }
+    const mine = own(), on = mine?.watch.some((w) => isWatched(w, t));
+    if (mine) more.append(el('p', {}, el('button', { type: 'button', className: 'plain', onclick: () => saveOwn({ watch: on ? mine.watch.filter((w) => !isWatched(w, t)) : [...mine.watch, { brand: t.brand, model: t.model, ean: t.shops.find((o) => o.ean)?.ean ?? '' }].slice(-5) }) }, on ? 'Stop following this tyre' : 'Follow this tyre')));
   });
   return row;
 }
@@ -89,11 +129,11 @@ function drawResults() {
   if (!data) return out.replaceChildren();
   if (!data.offers.length) return out.replaceChildren(el('p', {}, checking ? 'Prices will appear here as each shop answers.' : Object.keys(live).length ? `No prices found for ${view.size}. See what each shop answered above.` : `No prices saved for ${view.size} yet. Press Check prices.`));
   const qty = +$('qty').value, fit = settings.fitting.perTyre;
-  const a = analyse({ ...data, size: view.size, rating: view.rating, settings });
+  const a = analyse({ ...data, mine: own(), rating: view.rating, settings });
   const parts = [];
 
   parts.push(el('h2', {}, `${view.size}${a.zone.car ? `, ${a.zone.car}` : ''}`),
-    el('p', { className: 'soft' }, a.zone.minLoad ? `Showing tyres rated ${a.zone.minLoad}${a.zone.minSpeed} or higher.` : 'Showing every load and speed rating. Add your minimum rating to leave out tyres that don\'t suit your car.'));
+    el('p', { className: 'soft' }, a.zone.minLoad ? `Showing tyres rated ${a.zone.minLoad}${a.zone.minSpeed} or higher.` : 'Showing every load and speed rating. Add your minimum rating to leave out tyres that don\'t suit your car.'), editPanel());
 
   for (const w of a.watched) {
     const best = w.shops[0];
@@ -101,7 +141,7 @@ function drawResults() {
     parts.push(el('section', { className: 'watch' }, el('h2', {}, `${w.brand} ${w.model}`),
       best ? [el('p', { className: 'big' }, `${eur((best.price + fit) * qty)} for ${qty} fitted`), el('p', {}, `${eur(best.price)} each at `, shopLink(best), '. ', el('span', { className: w.change < 0 ? 'down' : '' }, moved)),
         w.shops.length > 1 ? el('p', { className: 'soft' }, 'Also: ', w.shops.slice(1, 5).map((o, i) => [i ? ', ' : '', shopLink(o), ` ${eur(o.price)}`]).flat()) : '']
-        : el('p', {}, 'No price found in the latest check.')));
+        : el('p', {}, 'No price found that meets your rating in the latest check.')));
   }
 
   parts.push(el('div', { className: 'seasons', role: 'group', 'aria-label': 'Season' }, Object.entries(SEASONS).map(([id, name]) =>
@@ -141,22 +181,22 @@ async function checkShop(id, size, min, mine) {
     else r = d;
   } catch { lost = true; }
   // Another tab may be checking, or the phone may have dropped the connection: the check carries on, so wait for it.
-  if (lost || r?.check?.status === 'running') {
+  if (lost || r?.status === 'running') {
     r = { error: 'No answer. Try again in a few minutes.' };
     for (let i = 0; i < 26 && mine === run; i++) {
       await wait(6000);
-      const c = await ask(sb.from('checks').select('*').match({ day: today(), size, source: id }).maybeSingle()).catch(() => null);
+      const c = await ask(sb.from('checks').select(CHECK_COLS).match({ day: today(), size, source: id }).maybeSingle()).catch(() => null);
       if (c && c.status !== 'running') { r = { state: 'done', ...c }; break; }
     }
   }
-  const status = r.check?.status ?? r.status;
+  const status = r.status;
   if (r.error) say(r.error);
   else if (r.state === 'closed') say('Only allows checks from about 4am to 8:45am');
   else if (r.state === 'resting') say(`Asked for a captcha, resting until ${clockText(r.until)}`);
-  else if (r.state === 'limit') say('Daily limit of 12 sizes reached');
+  else if (r.state === 'limit') say('Daily limit of 12 sizes reached, shared by everyone on this site');
   else if (r.state === 'busy') say(`Busy, try again in ${Math.ceil(r.wait / 60)} min`);
   else if (status === 'blocked') say('Asked for a captcha today');
-  else if (status === 'failed') say(`No prices found${r.note ?? r.check?.note ? ` (${r.note ?? r.check.note})` : ''}`);
+  else if (status === 'failed') say(`No prices found${r.note ? ` (${r.note})` : ''}`);
   else say('');
 }
 
@@ -173,18 +213,12 @@ async function search(size, rating, check) {
     const first = show(size);
     if (check) {
       const min = rating ? `${rating.minLoad}${rating.minSpeed}` : '';
-      await Promise.all(Object.keys(SHOPS).map(async (id) => { await checkShop(id, size, min, mine); if (mine === run) await show(size); }));
-      if (mine === run) { checking = false; drawResults(); await drawRecent(); }
+      await Promise.all(Object.keys(SHOPS).map(async (id) => { await checkShop(id, size, min, mine); if (mine === run) { if (!own()) await loadSizes(); await show(size); } }));
+      if (mine === run) { checking = false; await loadSizes(); drawResults(); }
     }
     await first;
   } catch { if (mine === run) $('search-error').textContent = 'Prices could not be loaded. Check your connection and try again.'; }
   finally { if (mine === run) { checking = false; $('go').disabled = false; } }
-}
-
-async function drawRecent() {
-  const rows = await ask(sb.from('checks').select('size').gt('offers', 0).order('day', { ascending: false }).limit(200));
-  const sizes = [...new Set([...settings.sizes.map((s) => s.size), ...rows.map((r) => r.size)])].slice(0, 10);
-  $('recent').replaceChildren(...sizes.map((s) => el('button', { type: 'button', className: 'plain', onclick: () => search(s, null, false) }, s)));
 }
 
 // The choice is remembered on this device.
@@ -207,25 +241,136 @@ $('signin').addEventListener('submit', async (e) => {
 });
 $('signout').addEventListener('click', () => sb.auth.signOut({ scope: 'local' }));
 
-let shownFor;
-async function enter(session) {
-  const id = session?.user?.id ?? null;
-  if (id === shownFor) return;
-  shownFor = id;
+// ---- invite and reset links ----
+const link = /^#(join|reset)=([0-9a-f]{64})$/.exec(location.hash);
+window.addEventListener('hashchange', () => location.reload());
+
+async function call(body) {
+  const { data, error } = await sb.functions.invoke('check', { body });
+  if (!error) return data;
+  const said = await error.context?.json?.().catch(() => null);
+  throw new Error(said?.error ?? 'No answer from the site. Check your connection and try again.');
+}
+
+$('join').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const button = e.submitter ?? $('join').querySelector('button'), password = $('join-password').value;
+  $('join-error').textContent = ''; button.disabled = true;
+  try {
+    const { email } = await call({ action: 'join', code: link[2], email: $('join-email').value, password });
+    $('join-password').value = '';
+    history.replaceState(null, '', location.pathname);
+    linkOpen = false; shownFor = undefined;
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) await enter(null);
+  } catch (err) { $('join-error').textContent = err.message; }
+  finally { button.disabled = false; }
+});
+
+// ---- authenticator codes ----
+let factorId;
+async function askForCode(enrolled) {
+  $('code-error').textContent = ''; $('otp').value = '';
+  const { data: f, error } = await sb.auth.mfa.listFactors();
+  if (error) throw error;
+  if (enrolled) factorId = f.totp[0].id;
+  else {
+    // Clears a set-up that was started but never finished.
+    for (const old of f.all.filter((x) => x.status !== 'verified')) await sb.auth.mfa.unenroll({ factorId: old.id });
+    const { data, error: failed } = await sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Tyre prices', friendlyName: 'Phone' });
+    if (failed) throw failed;
+    factorId = data.id;
+    $('qr').src = data.totp.qr_code;
+    $('secret').textContent = data.totp.secret;
+  }
+  $('code-title').textContent = enrolled ? 'Enter your code' : 'Set up your authenticator app';
+  $('enroll').hidden = enrolled;
+  $('code').hidden = false;
+  if (enrolled) $('otp').focus();
+}
+
+$('code').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const button = $('code').querySelector('button');
+  $('code-error').textContent = ''; button.disabled = true;
+  const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code: $('otp').value.replace(/\s/g, '') });
+  button.disabled = false;
+  if (error) { $('otp').value = ''; $('code-error').textContent = error.status === 429 ? 'Too many tries. Wait a minute, then try again.' : 'That code didn\'t work. Try the next one your app shows.'; }
+  else { $('qr').removeAttribute('src'); $('secret').textContent = ''; const { data } = await sb.auth.getSession(); await enter(data.session); }
+});
+
+// ---- people with access (owner only) ----
+async function drawPeople() {
+  $('people-error').textContent = '';
+  const act = (label, question, body) => el('button', { type: 'button', className: 'plain', onclick: async () => {
+    if (question && !confirm(question)) return;
+    try { const r = await call(body); if (r.code) showLink(r, !!body.user_id); await drawPeople(); } catch (err) { $('people-error').textContent = err.message; }
+  } }, label);
+  try {
+    const { me, members, invites } = await call({ action: 'people' });
+    $('people-list').replaceChildren(
+      ...members.map((m) => el('div', { className: 'person' }, el('span', {}, m.user_id === me ? `${m.label || 'You'} (you)` : m.label),
+        ...(m.user_id === me ? [] : [act('Reset sign-in', `Create a link for ${m.label} to choose a new password and set up their authenticator app again?`, { action: 'invite', user_id: m.user_id }),
+          act('Remove', `Remove ${m.label}? Their account and saved list will be deleted. This can't be undone.`, { action: 'remove', user_id: m.user_id })]))),
+      ...invites.map((i) => el('div', { className: 'person' }, el('span', { className: 'soft' }, `${i.label}: ${i.for_user ? 'reset' : 'invite'} link not used yet, expires ${dateText(i.expires_at.slice(0, 10))}`),
+        act('Cancel link', '', { action: 'cancel', id: i.id }))));
+  } catch (err) { $('people-error').textContent = err.message; }
+}
+
+function showLink({ code, label }, reset) {
+  const box = el('input', { readOnly: true, value: `${SITE}#${reset ? 'reset' : 'join'}=${code}`, onfocus: (e) => e.target.select() });
+  const copy = el('button', { type: 'button', className: 'plain', onclick: async () => { try { await navigator.clipboard.writeText(box.value); copy.textContent = 'Copied'; } catch { box.focus(); } } }, 'Copy link');
+  $('invite-link').replaceChildren(el('label', {}, `Send this link to ${label}. It works once, for 7 days, and is only shown now. `, box), copy);
+}
+
+$('people').addEventListener('toggle', () => { if ($('people').open) drawPeople(); });
+$('invite').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try { showLink(await call({ action: 'invite', label: $('invite-name').value }), false); $('invite-name').value = ''; await drawPeople(); }
+  catch (err) { $('people-error').textContent = err.message; }
+});
+
+// ---- choosing the screen ----
+async function start() {
   run++; data = null; live = {}; view.size = '';
-  $('results').replaceChildren(); $('shops').replaceChildren(); $('recent').replaceChildren();
-  $('signin').hidden = !!id; $('signout').hidden = !id; $('tool').hidden = true; $('notice').hidden = true;
+  $('results').replaceChildren(); $('shops').replaceChildren(); $('size').value = ''; $('rating').value = ''; $('go').disabled = false;
+  await loadSizes();
+  if (sizes[0]) await search(sizes[0].size, null, false);
+  else $('results').replaceChildren(el('p', {}, 'Your list is empty. Enter a tyre size and press Check prices to start it. Only you can see your list on this site.'));
+}
+
+let shownFor, linkOpen = !!link;
+async function enter(session) {
+  if (linkOpen) {
+    const reset = link[1] === 'reset';
+    $('join-title').textContent = reset ? 'Choose a new password' : 'Create your account';
+    $('join-help').textContent = reset ? 'You will then set up your authenticator app again.' : 'You will then link an authenticator app on your phone.';
+    $('join-email-row').hidden = reset; $('join-email').required = !reset;
+    $('join').hidden = false;
+    return;
+  }
+  const id = session?.user?.id ?? null;
+  const aal = id ? (await sb.auth.mfa.getAuthenticatorAssuranceLevel()).data : null;
+  const key = `${id}|${aal?.currentLevel}`;
+  if (key === shownFor) return;
+  shownFor = key;
+  run++; data = null; live = {}; sizes = []; settings = undefined; view.size = '';
+  for (const x of ['results', 'shops', 'recent', 'people-list', 'invite-link']) $(x).replaceChildren();
+  for (const x of ['join', 'code', 'tool', 'notice', 'people']) $(x).hidden = true;
+  $('people').open = false;
+  $('signin').hidden = !!id; $('signout').hidden = !id;
   if (!id) return;
   try {
-    const member = await ask(sb.from('members').select('user_id').maybeSingle());
-    if (!member) { $('notice').textContent = 'You are signed in, but this account has not been given access yet.'; $('notice').hidden = false; return; }
+    const member = await ask(sb.from('members').select('role').maybeSingle());
+    if (!member) { $('notice').textContent = 'You are signed in, but this account does not have access.'; $('notice').hidden = false; return; }
+    if (aal?.currentLevel !== 'aal2') return await askForCode(aal?.nextLevel === 'aal2');
     settings = (await ask(sb.from('settings').select('data').single())).data;
     const saved = localStorage.getItem('tyre-qty');
     $('qty').value = /^[1-4]$/.test(saved) ? saved : String(settings.quantity);
+    $('people').hidden = member.role !== 'owner';
     $('tool').hidden = false;
-    await drawRecent();
-    if (settings.sizes[0]) await search(settings.sizes[0].size, null, false);
+    await start();
   } catch { shownFor = undefined; $('notice').textContent = 'Could not load your account. Refresh the page to try again.'; $('notice').hidden = false; }
 }
-// Database calls must not run inside this callback, so they are started just after it.
+// Account calls must not run inside this callback, so they are started just after it.
 sb.auth.onAuthStateChange((_event, session) => { setTimeout(() => enter(session), 0); });
