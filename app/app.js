@@ -262,6 +262,16 @@ function drawBox(adding = false) {
   $('size').value = boxed = boxText(digits, adding);
   $('shape').replaceChildren(...boxChars(digits, boxed, ghost).map((x) => el('span', { className: x.ghost ? 'ghost' : '' }, x.c)));
 }
+// Centres each label under its own part of the size, whatever the text size or font.
+function placeLabels() {
+  const chars = $('shape').children, left = $('shape').getBoundingClientRect().left;
+  for (const [part, first, last] of [['width', 0, 2], ['profile', 6, 7], ['rim', 11, 13]]) {
+    const label = $('parts').querySelector(`[data-is="${part}"]`);
+    const middle = (chars[first].getBoundingClientRect().left + chars[last].getBoundingClientRect().right) / 2 - left;
+    label.style.left = `${Math.max(0, middle - label.offsetWidth / 2)}px`;
+  }
+}
+new ResizeObserver(placeLabels).observe($('shape'));
 function setSize(size) {
   const z = /^(\d{3})\/(\d{2}) R(\d{2})$/.exec(size);
   digits = z ? [...(z[1] + z[2] + z[3])] : Array(7).fill('');
