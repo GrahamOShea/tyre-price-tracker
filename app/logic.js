@@ -9,33 +9,46 @@ export function parseSize(s) {
   return m && { size: `${m[1]}/${m[2]} R${m[3]}`, min: m[4] ? m[4] + m[5].toUpperCase() : '' };
 }
 
-// "235/45 R20" -> "235 / 45 / R20", the way the size box shows it.
-export const prettySize = (size) => size.replace(/^(\d{3})\/(\d{2,3}) R(\d{2})$/, '$1 / $2 / R$3');
+// ---- the size box ----
+// Seven digits sit in fixed places in "235 / 45 / R20". Deleting one leaves its place empty and moves nothing else.
+const PLACES = [0, 1, 2, 6, 7, 12, 13], SHAPE = '000 / 00 / R00';
+export const GAP = '\u2007'; // a space as wide as a digit
 
-// Formats the size box after each keystroke. raw and caret are what the browser left behind, prev is what the box
-// showed before, and removing is '', 'back' or 'forward'. Only digits count: the slashes and the R are filled in.
-export function typeSize(raw, caret, prev = '', removing = '') {
-  let d = raw.replace(/\D/g, ''), before = raw.slice(0, caret).replace(/\D/g, '').length;
-  const atEnd = caret >= raw.length;
-  // Deleting a slash or space takes the digit next to it too, so the key never seems stuck.
-  if (removing && d === prev.replace(/\D/g, '') && !/R$/.test(prev)) {
-    if (removing === 'forward') d = d.slice(0, before) + d.slice(before + 1);
-    else if (before) { d = d.slice(0, before - 1) + d.slice(before); before--; }
+// What the box holds: everything up to the last digit, and after adding, on to where the next digit goes.
+export function boxText(digits, adding = false) {
+  const last = digits.findLastIndex((d) => d);
+  if (last < 0) return '';
+  const end = adding && last < 6 ? PLACES[last + 1] : PLACES[last] + 1;
+  return [...SHAPE.slice(0, end)].map((c, i) => { const p = PLACES.indexOf(i); return p < 0 ? c : digits[p] || GAP; }).join('');
+}
+
+// Every character of the full shape, for drawing: ghost characters are the ones not typed yet.
+export const boxChars = (digits, text, ghost) => [...SHAPE].map((c, i) => {
+  const p = PLACES.indexOf(i);
+  return p < 0 ? { c, ghost: i >= text.length } : { c: digits[p] || ghost[p], ghost: !digits[p] };
+});
+
+// Works out one edit from what the box held before (digits, text) and what the browser left behind (raw, caret).
+export function editSize(digits, text, raw, caret, forward = false) {
+  const next = [...digits], after = raw.length - caret;
+  const to = raw.slice(caret) === text.slice(text.length - after) && after <= text.length ? text.length - after : text.length;
+  let from = 0;
+  while (from < Math.min(caret, to) && raw[from] === text[from]) from++;
+  const added = raw.slice(from, caret), whole = parseSize(added);
+  if (whole) return { digits: [...whole.size.replace(/\D/g, '')], caret: SHAPE.length, min: whole.min, adding: true };
+  const cut = PLACES.map((p, i) => (p >= from && p < to ? i : -1)).filter((i) => i >= 0);
+  for (const i of cut) next[i] = '';
+  const typed = added.replace(/\D/g, '');
+  let at = PLACES.findIndex((p) => p >= from);
+  if (at < 0) at = 7;
+  if (added) {
+    for (const d of typed) if (at < 7) next[at++] = d;
+    return { digits: next, caret: PLACES[at] ?? SHAPE.length, adding: true };
   }
-  if (d.length > 7 && !atEnd) d = d.slice(0, before) + d.slice(before + 1); // typing in the middle replaces
-  d = d.slice(0, 7);
-  const width = d.slice(0, 3), profile = d.slice(3, 5), rim = d.slice(5);
-  const r = rim || (!removing && d.length === 5 && /r/i.test(raw)) ? `R${rim}` : '';
-  let value = width;
-  if (profile || (width.length === 3 && !removing)) value += ` / ${profile}`;
-  if (r || (profile.length === 2 && !removing)) value += ` / ${r}`;
-  let at = value.length;
-  if (!atEnd) {
-    at = 0;
-    for (let n = 0; n < before && at < value.length; at++) if (/\d/.test(value[at])) n++;
-    if (!removing) while (at < value.length && /\D/.test(value[at])) at++;
-  }
-  return { value, caret: at, width, profile, rim };
+  // Only a slash, space or R was deleted: take the digit beside it, so the key never seems stuck.
+  if (!cut.length && to > from) { at = forward ? at : at - 1; if (at >= 0 && at < 7) next[at] = ''; }
+  else if (cut.length) at = cut[0];
+  return { digits: next, caret: PLACES[Math.max(0, at)] ?? SHAPE.length, adding: false };
 }
 
 export function parseRating(s) {

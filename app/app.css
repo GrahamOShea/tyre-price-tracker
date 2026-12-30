@@ -56,9 +56,14 @@ h1 { font-size: 1.35rem; font-weight: 600; margin: 0; }
 #search { display: grid; grid-template-columns: minmax(0, 12rem) auto auto 1fr; gap: 1.25rem 1rem; align-items: end; max-width: 42rem; animation: rise 0.7s var(--glide) backwards; }
 .size-row, #recent, #search-error { grid-column: 1 / -1; }
 .size-row { max-width: 33rem; }
-.stage #size { min-height: 0; margin: 0; padding: 0 0 0.1rem; font-size: clamp(2.6rem, 8.5vw, 4.6rem); font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; background: none; border: 0; border-bottom: 2px solid rgb(255 255 255 / 0.42); border-radius: 0; caret-color: var(--mark); }
+.size-box { position: relative; }
+#shape, .stage #size { min-height: 0; margin: 0; padding: 0 0 0.1rem; font-family: var(--display); font-size: clamp(2.6rem, 8.5vw, 4.6rem); font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; font-kerning: none; letter-spacing: 0; }
+#shape { position: absolute; inset: 0; white-space: pre; pointer-events: none; }
+#shape span { transition: color 0.25s; }
+#shape .ghost { color: rgb(255 255 255 / 0.26); }
+.stage #size { position: relative; color: transparent; background: none; border: 0; border-bottom: 2px solid rgb(255 255 255 / 0.42); border-radius: 0; caret-color: var(--mark); }
 .stage #size:focus { outline: none; border-bottom-color: var(--mark); box-shadow: 0 2px 0 var(--mark); }
-.stage #size::placeholder { color: #7d8990; }
+.stage #size::selection { color: transparent; background: rgb(255 210 63 / 0.35); }
 #parts { display: flex; gap: 1.5rem; margin: 0.6rem 0 0; font-size: 0.9rem; color: var(--on-stage-soft); }
 #parts span { position: relative; padding-bottom: 0.2rem; transition: color 0.25s; }
 #parts span::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--mark); transform: scaleX(0); transform-origin: left; transition: transform 0.45s var(--glide); }
@@ -79,7 +84,8 @@ h1 { font-size: 1.35rem; font-weight: 600; margin: 0; }
 #recent:empty { display: none; }
 
 /* ---- the tyre ---- */
-#tyre { position: absolute; width: clamp(27rem, 47vw, 40rem); aspect-ratio: 1; right: max(-9rem, calc(50vw - 41rem)); top: 50%; margin-top: calc(clamp(27rem, 47vw, 40rem) / -2); animation: roll-in 1.5s var(--glide) backwards; }
+#tyre, #wheel { position: absolute; width: clamp(27rem, 47vw, 40rem); aspect-ratio: 1; right: max(-9rem, calc(50vw - 41rem)); top: 50%; margin-top: calc(clamp(27rem, 47vw, 40rem) / -2); animation: roll-in 1.5s var(--glide) backwards; }
+#tyre.off { display: none; }
 #tyre circle, #tyre path { fill: none; }
 #tyre .tread { stroke: #14181a; stroke-width: 8; stroke-dasharray: 3.1 0.9; transition: stroke 0.35s; }
 #tyre .rubber { stroke: var(--rubber); stroke-width: 6; }
@@ -162,7 +168,7 @@ th:not(:first-child), td:not(:first-child) { text-align: right; padding-right: 0
 
 @media (max-width: 64rem) { .tiers { grid-template-columns: 1fr; } .tier { max-width: 46rem; } }
 @media (max-width: 52rem) {
-  #tyre { width: 25rem; right: -11.5rem; top: -7.5rem; margin-top: 0; }
+  #tyre, #wheel { width: 25rem; right: -11.5rem; top: -7.5rem; margin-top: 0; }
   .panel { padding-top: 8rem; }
   #signout { position: relative; }
 }

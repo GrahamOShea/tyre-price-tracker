@@ -1,4 +1,4 @@
-import { analyse, isWatched, parseRating, parseSize, pickChecks, prettySize, typeSize } from './logic.js';
+import { analyse, isWatched, parseRating, parseSize, pickChecks, boxChars, boxText, editSize } from './logic.js';
 import { drive, nudge, pointAt, shapeTyre } from './tyre.js';
 
 const sb = window.supabase.createClient('https://cyeftspxjxxiahpmswnk.supabase.co', 'sb_publishable_Gqn7bEaMyHyYmOVYeoT1Qg_sf5QVvIg');
@@ -255,29 +255,41 @@ async function search(size, rating, check) {
 }
 
 // ---- the size box ----
-let boxed = '';
+const EXAMPLE = [...'2055516'];
+let digits = Array(7).fill(''), ghost = EXAMPLE, boxed = '';
+// The input's own text is invisible; this layer draws it, with anything still to be typed shown faintly.
+function drawBox(adding = false) {
+  $('size').value = boxed = boxText(digits, adding);
+  $('shape').replaceChildren(...boxChars(digits, boxed, ghost).map((x) => el('span', { className: x.ghost ? 'ghost' : '' }, x.c)));
+}
 function setSize(size) {
-  const z = /^(\d{3})\/(\d{2,3}) R(\d{2})$/.exec(size);
-  $('size').value = boxed = size ? prettySize(size) : '';
+  const z = /^(\d{3})\/(\d{2}) R(\d{2})$/.exec(size);
+  digits = z ? [...(z[1] + z[2] + z[3])] : Array(7).fill('');
+  ghost = z ? digits : EXAMPLE;
+  drawBox();
   if (z) shapeTyre({ width: z[1], profile: z[2], rim: z[3] }, size);
 }
-const showPart = (part) => { $('parts').dataset.part = part; pointAt(part); };
+const showPart = (part) => { $('parts').dataset.part = part; pointAt(digits.every(Boolean) ? '' : part); }; // a finished size shows the wheel as it is
 function partAtCaret() {
-  const n = $('size').value.slice(0, $('size').selectionStart).replace(/\D/g, '').length;
-  showPart(n < 3 ? 'width' : n < 5 ? 'profile' : 'rim');
+  const at = $('size').selectionStart;
+  showPart(at < 4 ? 'width' : at < 9 ? 'profile' : 'rim');
 }
 $('size').addEventListener('input', (e) => {
-  const box = $('size'), type = e.inputType ?? '';
-  const pasted = type.startsWith('delete') ? null : parseSize(box.value);
-  if (pasted?.min) $('rating').value = pasted.min; // "205/55 R16 91V" pasted in one go
-  const r = typeSize(box.value, box.selectionStart, boxed, type === 'deleteContentForward' ? 'forward' : type.startsWith('delete') ? 'back' : '');
-  const grew = r.value.length > boxed.length;
-  box.value = boxed = r.value;
+  const box = $('size'), had = digits.filter(Boolean).length;
+  const r = editSize(digits, boxed, box.value, box.selectionStart, e.inputType === 'deleteContentForward');
+  digits = r.digits;
+  $('search-error').textContent = '';
+  if (r.min) $('rating').value = r.min; // "205/55 R16 91V" pasted in one go
+  if (digits.every(Boolean)) ghost = digits;
+  drawBox(r.adding);
   box.setSelectionRange(r.caret, r.caret);
-  shapeTyre(r, [r.width, r.profile && `/${r.profile}`, r.rim && ` R${r.rim}`].join('') || '205/55 R16');
-  nudge(grew ? 1.3 : -1.3);
+  const [width, profile, rim] = [digits.slice(0, 3), digits.slice(3, 5), digits.slice(5)].map((p) => (p.every(Boolean) ? p.join('') : ''));
+  const seen = digits.map((x, i) => x || ghost[i]).join('');
+  shapeTyre({ width, profile, rim }, `${seen.slice(0, 3)}/${seen.slice(3, 5)} R${seen.slice(5)}`);
+  nudge(digits.filter(Boolean).length < had ? -1.3 : 1.3);
   partAtCaret();
 });
+drawBox();
 for (const type of ['focus', 'click', 'keyup']) $('size').addEventListener(type, partAtCaret);
 $('size').addEventListener('blur', () => showPart(''));
 $('rating').addEventListener('input', () => { const b = $('rating'), at = b.selectionStart; b.value = b.value.toUpperCase(); b.setSelectionRange(at, at); });
@@ -288,7 +300,7 @@ $('qty').addEventListener('change', () => { localStorage.setItem('tyre-qty', get
 $('search').addEventListener('submit', (e) => {
   e.preventDefault();
   const z = parseSize($('size').value), text = $('rating').value.trim() || z?.min || '', rating = text ? parseRating(text) : null;
-  if (!z) return ($('search-error').textContent = 'Enter a size like 205/55 R16. It is printed on the side of the tyre.');
+  if (!z) return ($('search-error').textContent = 'Enter the full size, like 205/55 R16. It is printed on the side of the tyre.');
   if (text && !rating) return ($('search-error').textContent = 'Enter a rating like 91V, or leave it empty.');
   search(z.size, rating, true);
 });

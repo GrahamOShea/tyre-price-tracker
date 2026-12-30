@@ -12,6 +12,7 @@
 </head>
 <body>
 <div class="stage">
+<canvas id="wheel" aria-hidden="true"></canvas>
 <svg id="tyre" viewBox="-215 -215 430 430" aria-hidden="true" focusable="false">
   <defs>
     <path id="t-path" d="M0 0"/>
@@ -66,7 +67,7 @@
   <form id="search" hidden>
     <div class="size-row">
       <label for="size">Tyre size</label>
-      <input id="size" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="205 / 55 / R16" aria-describedby="parts" required>
+      <div class="size-box"><div id="shape" aria-hidden="true"></div><input id="size" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="parts" required></div>
       <p id="parts" data-part=""><span data-is="width">Width, mm</span><span data-is="profile">Profile, %</span><span data-is="rim">Wheel, inches</span></p>
     </div>
     <label class="rating">Minimum rating <input id="rating" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="91V (optional)"></label>
