@@ -37,7 +37,7 @@ precision highp float;
 in vec3 vObj, vN, vP; in float vTag; out vec4 o;
 uniform int uMat; uniform float uSpin, uRb, uR, uHw, uLip, uDisc, uFace; uniform vec3 uGlow; uniform sampler2D uText;
 const float PI = 3.14159265;
-const vec3 YELLOW = vec3(1.0, 0.60, 0.03);
+const vec3 YELLOW = vec3(1.0, 0.60, 0.03), RED = vec3(.40, .004, .006);
 float sat(float x) { return clamp(x, 0., 1.); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -149,15 +149,21 @@ void main() {
       float across = dot(normalize(vec3(vP.xy, 0.)), normalize(vec3(-.55, .83, 0.))); base *= .48 + 1.25 * pow(abs(across), 6.);
     } else { float s = 2. * PI / 10., b = (fract(a / s) - .5) * s; ao *= 1. - .7 * smoothstep(.06, .045, length(vec2(b * r, r - uDisc * .47))); ao *= mix(.45, 1., smoothstep(.0, .04, abs(q - .56))); }
     c = shade(n, v, base, .92, rough, ao) * mix(1., .30, shadow);
-  } else if (uMat == 5) { // caliper: glossy yellow paint
-    vec2 p = vObj.xy; float shadow = spokeShade(rot(-uSpin) * (p + lightSlide(uFace - vObj.z - .25)), .05), ang = vTag, ao = .95; vec3 base = YELLOW * .82; float metal = 0., rough = .2;
-    float q = r / uRb, front = smoothstep(.35, .7, n.z);
-    float slot = smoothstep(.115, .105, abs(ang)) * smoothstep(.052, .045, abs(q - .605)); // the window onto the pads
-    base = mix(base, vec3(.025), slot * front); ao *= 1. - .6 * slot * front;
-    float pin = smoothstep(.010, .007, abs(abs(q - .605) - .025)) * slot; base = mix(base, vec3(.6), pin * front); metal = pin * front;
-    float bolt = min(length(vec2((abs(ang) - .33) * q, q - .545)), length(vec2((abs(ang) - .33) * q, q - .665)));
-    float b = smoothstep(.0185, .0165, bolt) * front; ao *= 1. - .5 * smoothstep(.026, .019, bolt) * (1. - b) * front; base = mix(base, vec3(.5), b); metal = max(metal, b); rough = mix(rough, .32, b);
-    c = shade(n, v, base, metal, rough, ao) * mix(1., .38, shadow) + studio(reflect(-v, n), .03) * .03 * (1. - shadow);
+  } else if (uMat == 5) { // caliper: glossy red paint
+    vec2 p = vObj.xy; float shadow = spokeShade(rot(-uSpin) * (p + lightSlide(uFace - vObj.z - .25)), .05), ang = vTag, q = r / uRb;
+    float ao = mix(.55, 1., smoothstep(-.12, .12, vObj.z - uLip)), metal = 0., rough = .2, front = smoothstep(.3, .65, n.z);
+    vec3 base = RED;
+    for (int i = 0; i < 3; i++) { // piston housings, each with a machined plug
+      float size = i == 0 ? .096 : i == 1 ? .089 : .081, d = length(vec2((ang - (i == 0 ? -.41 : i == 1 ? 0. : .40)) * .655, q - .655)) / size;
+      ao *= 1. - .5 * smoothstep(1.34, 1.12, d) * smoothstep(1., 1.1, d);
+      ao *= 1. - .62 * smoothstep(.055, .03, abs(d - .60)) * front;
+      ao *= 1. - .85 * smoothstep(.20, .17, d) * front;
+    }
+    float bolt = length(vec2((abs(ang) - .675) * .655, q - .655)), cap = smoothstep(.0265, .0245, bolt) * front; // mounting bolts
+    ao *= 1. - .6 * smoothstep(.038, .027, bolt) * (1. - cap) * front; base = mix(base, vec3(.55), cap); metal = cap; rough = mix(rough, .3, cap);
+    ao *= 1. - .8 * smoothstep(.013, .011, bolt) * front;
+    float bridge = smoothstep(.012, .009, abs(abs(ang) - .205)) * step(.752, q) * front; ao *= 1. - .7 * bridge; // joints in the bridge
+    c = shade(n, v, base, metal, rough, ao) * mix(1., .42, shadow) + studio(reflect(-v, n), .03) * .035 * ao * (1. - shadow);
   } else c = vec3(.004) * (1. + 2. * n.y);
   c *= 1.12; c = c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14); // film-like tone curve
   o = vec4(pow(clamp(c, 0., 1.), vec3(1. / 2.2)), 1.);
@@ -197,20 +203,27 @@ function spokes() {
   return out;
 }
 
-const HOLD = Math.PI * 0.93; // where the caliper sits
+// A six-piston front caliper: three housings on the face you see, three behind the disc.
+// Angles are in radians from its middle, and sizes are fractions of the wheel's radius.
+const HOLD = Math.PI * 0.93, REACH = 0.76; // where it sits, and how far it wraps round each way
+const POTS = [[-0.41, 0.096], [0, 0.089], [0.40, 0.081]], POT_AT = 0.655; // angle and radius of each housing
 function caliper() {
-  const out = [], grid = [], rows = 56, ring = 28, end = 0.46;
+  const grid = [], turns = [], rows = 120, face = 26, inner = 0.468, outer = 0.836, deep = 0.21;
   for (let i = 0; i <= rows; i++) {
-    const g = mix(-end, end, i / rows), a = HOLD + g, taper = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(g) / end, 14))), row = [];
-    const bores = 0.045 * (Math.exp(-Math.pow((Math.abs(g) - 0.22) / 0.075, 2)));
-    for (let j = 0; j <= ring; j++) {
-      const t = (j / ring) * TAU, sq = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.42);
-      const r = 0.605 + 0.128 * sq(Math.cos(t)) * (0.35 + 0.65 * taper) - 0.012, z = sq(Math.sin(t)) * 0.19 * taper + (Math.sin(t) > 0 ? bores : 0);
-      row.push([r * Math.cos(a), r * Math.sin(a), z, g]);
+    const g = mix(-REACH, REACH, i / rows), a = HOLD + g, e = Math.abs(g) / REACH;
+    const end = Math.sqrt(Math.max(0, 1 - Math.pow(e, 16))), slim = 0.055 * smooth(0.72, 1, e); // the ends step in towards the mounting bolts
+    const lo = mix(0.665, inner + slim, 0.4 + 0.6 * end), hi = mix(0.665, outer - slim * 0.6, 0.4 + 0.6 * end), z = deep * end;
+    const line = [[lo, -z], [lo, 0], [lo, z * 0.72], [lo + 0.006, z * 0.86], [lo + 0.016, z * 0.95]];
+    for (let j = 0; j <= face; j++) {
+      const r = mix(lo + 0.028, hi - 0.034, j / face);
+      const lift = Math.max(...POTS.map(([at, size]) => 1 - smooth(size * 0.80, size * 1.12, Math.hypot((g - at) * POT_AT, r - POT_AT))));
+      line.push([r, z + 0.085 * lift * end]);
     }
-    grid.push(row);
+    line.push([hi - 0.018, z * 0.95], [hi - 0.006, z * 0.84], [hi, z * 0.66], [hi, 0], [hi, -z]);
+    grid.push(line.map(([r, h]) => [r * Math.cos(a), r * Math.sin(a), h])); turns.push(g);
   }
-  skin(grid.map((r) => r.map((p) => p.slice(0, 3))), (i) => grid[i][0][3], out);
+  const out = [];
+  skin(grid, (i) => turns[i], out);
   return out;
 }
 

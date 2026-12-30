@@ -95,7 +95,7 @@ h1 { font-size: 1.35rem; font-weight: 600; margin: 0; }
 #tyre .well { fill: #0a0c0d; }
 #tyre .disc { fill: #59636a; }
 #tyre .disc-ring { stroke: #757f86; stroke-width: 3; stroke-dasharray: 2 5; }
-#tyre .caliper { fill: var(--mark); }
+#tyre .caliper { fill: #b3141a; }
 #tyre .spoke { fill: #c3ccd1; }
 #tyre .spoke-edge { fill: #f1f5f6; }
 #tyre .nut { fill: #4c565c; }
