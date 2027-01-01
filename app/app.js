@@ -43,6 +43,12 @@ function rollPrice(node, key, to) {
 const busy = (on) => { $('go').disabled = on; $('go').textContent = on ? 'Checking…' : 'Check prices'; drive(on); };
 const getQty = () => +document.querySelector('#qty input:checked').value;
 
+// The fitting tick box is made once and moved into each new drawing of the results.
+const fitInput = el('input', { type: 'checkbox', checked: true }), fitText = el('span');
+const fitBox = el('label', { className: 'fitting' }, fitInput, fitText);
+// "4 fitted" with fitting, "4 tyres" without.
+const countText = (qty, fit) => fit ? `${qty} fitted` : qty === 1 ? '1 tyre' : `${qty} tyres`;
+
 const CHECK_COLS = 'id,day,size,source,status,offers,note';
 const SITE = 'https://grahamoshea.github.io/tyre-price-tracker/app/';
 
@@ -132,7 +138,11 @@ const ICONS = {
   rain: [['ellipse', { class: 'ripple', cx: 17, cy: 44, rx: 7, ry: 1.6 }], ['ellipse', { class: 'ripple', cx: 32, cy: 44, rx: 7, ry: 1.6 }],
     ...[13, 20, 27, 34].map((x) => ['path', { class: 'drop', d: `M${x + 1.5} 27l-1.5 5` }]),
     ['path', { class: 'cloud', d: 'M13 28a8.5 8.5 0 0 1 .3-17A11.5 11.5 0 0 1 35 13.2 7.5 7.5 0 0 1 35.5 28z' }]],
+  speaker: [['path', { class: 'horn', d: 'M6.5 18H13l10-8.5v29L13 30H6.5A1.5 1.5 0 0 1 5 28.5v-9A1.5 1.5 0 0 1 6.5 18z' }],
+    ...['M28 18.5a7.5 7.5 0 0 1 0 11', 'M32.5 13.5a14.5 14.5 0 0 1 0 21', 'M37 8.5a21.5 21.5 0 0 1 0 31'].map((d) => ['path', { class: 'wave', d }])],
 };
+// How many sound waves the speaker sends out.
+const loudness = (dB) => dB <= 69 ? 1 : dB <= 71 ? 2 : 3;
 function icon(name, grade) {
   const make = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
   const svg = make('svg', { class: `icon ${name}`, viewBox: '0 0 48 48', 'data-grade': grade });
@@ -145,29 +155,32 @@ function euLabel(l) {
     el('div', { className: 'bars' }, GRADES.map((g) => el('i', { className: `g${g}${g === grade ? ' on' : ''}` }, g))));
   return el('section', { className: 'eu' }, el('h3', {}, 'EU tyre label'),
     el('div', { className: 'eu-row' }, scale('Fuel efficiency', l.fuel, 'fuel'), scale('Wet grip', l.wet, 'rain'),
-      el('div', { className: 'grade', role: 'img', 'aria-label': `Outside noise: ${l.noise} decibels${l.noiseClass ? `, class ${l.noiseClass}, where A is the quietest and C the loudest` : ''}` }, el('b', {}, 'Outside noise'), el('div', {},
+      el('div', { className: 'grade', role: 'img', title: 'Outside noise', 'aria-label': `Outside noise: ${l.noise} decibels${l.noiseClass ? `, class ${l.noiseClass}, where A is the quietest and C the loudest` : ''}` }, icon('speaker', loudness(l.noise)), el('div', {},
         el('div', { className: 'noise' }, el('span', { className: 'figure' }, String(l.noise)), ' dB'),
         l.noiseClass ? el('div', { className: 'waves' }, ['A', 'B', 'C'].map((c) => el('i', { className: c === l.noiseClass ? 'on' : '' }, c))) : ''))),
-    el('p', { className: 'soft' }, l.varies ? `Pump: fuel efficiency. Cloud: wet grip. A is best. Versions of this tyre are rated differently. This is the one at ${l.shop}, so check the label on the shop's page before you buy.` : 'Pump: fuel efficiency. Cloud: wet grip. A is best. For noise, fewer decibels is quieter.'));
+    el('p', { className: 'soft' }, l.varies ? `Pump: fuel efficiency. Cloud: wet grip. Speaker: outside noise. A is best. Versions of this tyre are rated differently. This is the one at ${l.shop}, so check the label on the shop's page before you buy.` : 'Pump: fuel efficiency. Cloud: wet grip. Speaker: outside noise. A is best. For noise, fewer decibels is quieter.'));
 }
 
-function tyreRow(t, qty, fit, i) {
+function tyreRow(t, qty, fit, i, wasOpen) {
   const more = el('div', { className: 'more' });
   const row = el('details', { className: 'tyre' },
     el('summary', {},
       el('span', { className: 'name' }, `${t.brand} ${t.model}`), el('span', { className: 'price' }, `${eur(t.price)} each`),
-      el('span', { className: 'soft' }, `${t.load ?? ''}${t.speed ?? ''} at ${t.shop}`), el('span', { className: 'soft fit' }, `${eur((t.price + fit) * qty)} for ${qty} fitted`),
+      el('span', { className: 'soft' }, `${t.load ?? ''}${t.speed ?? ''} at ${t.shop}`), el('span', { className: 'soft fit' }, `${eur((t.price + fit) * qty)} for ${countText(qty, fit)}`),
       t.odd ? el('span', { className: 'soft warn' }, `Much cheaper than the next shop (${eur(t.shops[1].price)}). Check the page before buying.`) : ''),
     more);
   row.style.setProperty('--i', Math.min(i, 9));
-  row.addEventListener('toggle', async () => {
+  row.dataset.key = [t.brand, t.model, t.load, t.speed].join('|');
+  const fill = async () => {
     if (!row.open || more.childElementCount) return;
-    more.append(euLabel(t.label), el('h3', {}, 'Where to buy'), el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Shop'), el('th', {}, 'Each'), el('th', {}, `${qty} fitted`))),
+    more.append(euLabel(t.label), el('h3', {}, 'Where to buy'), el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Shop'), el('th', {}, 'Each'), el('th', {}, fit ? `${qty} fitted` : `For ${qty}`))),
       el('tbody', {}, t.shops.map((o) => el('tr', {}, el('td', {}, shopLink(o)), el('td', {}, eur(o.price)), el('td', {}, eur((o.price + fit) * qty)))))));
     const esc = (s) => s.replace(/[\\%_]/g, '\\$&');
     try {
-      const past = await ask(sb.from('offers').select('day,price,shop').eq('size', t.size).ilike('brand', esc(t.brand)).ilike('model', esc(t.model))
-        .eq('load', t.load).eq('speed', t.speed).order('day', { ascending: false }).limit(1000));
+      const key = row.dataset.key, seen = (data.past ??= new Map());
+      if (!seen.has(key)) seen.set(key, ask(sb.from('offers').select('day,price,shop').eq('size', t.size).ilike('brand', esc(t.brand)).ilike('model', esc(t.model))
+        .eq('load', t.load).eq('speed', t.speed).order('day', { ascending: false }).limit(1000)).catch((e) => { seen.delete(key); throw e; }));
+      const past = await seen.get(key);
       const best = new Map();
       for (const p of past) if (!best.has(p.day) || +p.price < +best.get(p.day).price) best.set(p.day, p);
       more.append(el('h3', {}, 'Best price by date'), best.size < 2 ? el('p', { className: 'soft' }, 'Only checked on one day so far.')
@@ -175,7 +188,9 @@ function tyreRow(t, qty, fit, i) {
     } catch { more.append(el('p', { className: 'soft' }, 'Price history could not be loaded.')); }
     const mine = own(), on = mine?.watch.some((w) => isWatched(w, t));
     if (mine) more.append(el('p', {}, el('button', { type: 'button', className: 'plain', onclick: () => saveOwn({ watch: on ? mine.watch.filter((w) => !isWatched(w, t)) : [...mine.watch, { brand: t.brand, model: t.model, ean: t.shops.find((o) => o.ean)?.ean ?? '' }].slice(-5) }) }, on ? 'Stop following this tyre' : 'Follow this tyre')));
-  });
+  };
+  row.addEventListener('toggle', fill);
+  if (wasOpen) { row.open = true; fill(); }
   return row;
 }
 
@@ -185,19 +200,21 @@ function drawResults() {
   if (!data.offers.length) return out.replaceChildren(el('p', {}, checking ? 'Prices will appear here as each shop answers.' : Object.keys(live).length ? `No prices found for ${view.size}. See what each shop answered above.` : `No prices saved for ${view.size} yet. Press Check prices.`));
   const fresh = introduced !== view.size + view.season;
   introduced = view.size + view.season;
-  const qty = getQty(), fit = settings.fitting.perTyre;
+  const qty = getQty(), fit = fitInput.checked ? settings.fitting.perTyre : 0;
+  const wasOpen = new Set([...out.querySelectorAll('.tyre[open]')].map((r) => r.dataset.key));
+  fitText.textContent = `Include fitting near Cork (about €${settings.fitting.perTyre} a tyre)`;
   const a = analyse({ ...data, mine: own(), rating: view.rating, settings });
   const parts = [];
 
   parts.push(el('h2', { className: 'title' }, `${view.size}${a.zone.car ? `, ${a.zone.car}` : ''}`),
-    el('p', { className: 'soft' }, a.zone.minLoad ? `Showing tyres rated ${a.zone.minLoad}${a.zone.minSpeed} or higher.` : 'Showing every load and speed rating. Add your minimum rating to leave out tyres that don\'t suit your car.'), editPanel());
+    el('p', { className: 'soft' }, a.zone.minLoad ? `Showing tyres rated ${a.zone.minLoad}${a.zone.minSpeed} or higher.` : 'Showing every load and speed rating. Add your minimum rating to leave out tyres that don\'t suit your car.'), editPanel(), fitBox);
 
   for (const w of a.watched) {
     const best = w.shops[0], total = el('span', { className: 'figure' });
     if (best) rollPrice(total, `${view.size}|${w.brand}|${w.model}`, (best.price + fit) * qty);
     const moved = w.change === null ? '' : Math.abs(w.change) < 0.005 ? 'Same as the check before.' : `${w.change < 0 ? 'Down' : 'Up'} ${eur(Math.abs(w.change))} each since the check before.`;
     parts.push(el('section', { className: 'watch' }, el('h2', {}, `${w.brand} ${w.model}`),
-      best ? [el('p', { className: 'big' }, total, ` for ${qty} fitted`), el('p', {}, `${eur(best.price)} each at `, shopLink(best), '. ', el('span', { className: w.change < 0 ? 'down' : '' }, moved)),
+      best ? [el('p', { className: 'big' }, total, ` for ${countText(qty, fit)}`), el('p', {}, `${eur(best.price)} each at `, shopLink(best), '. ', el('span', { className: w.change < 0 ? 'down' : '' }, moved)),
         w.shops.length > 1 ? el('p', { className: 'soft' }, 'Also: ', w.shops.slice(1, 5).map((o, i) => [i ? ', ' : '', shopLink(o), ` ${eur(o.price)}`]).flat()) : '', w.label ? euLabel(w.label) : '']
         : el('p', {}, 'No price found that meets your rating in the latest check.')));
   }
@@ -212,7 +229,7 @@ function drawResults() {
     const col = el('section', { className: `tier ${tier}` }, el('h2', {}, name));
     tiers.append(col);
     if (!list.length) col.append(el('p', { className: 'soft' }, 'None found.'));
-    col.append(...list.slice(0, max).map((t, i) => tyreRow(t, qty, fit, i)));
+    col.append(...list.slice(0, max).map((t, i) => tyreRow(t, qty, fit, i, wasOpen.has([t.brand, t.model, t.load, t.speed].join('|')))));
     if (list.length > max) col.append(el('p', {}, el('button', { type: 'button', className: 'plain', onclick: () => { view.open[tier] = true; drawResults(); } }, `Show all ${list.length}`)));
   }
 
@@ -221,7 +238,7 @@ function drawResults() {
       el('tbody', {}, a.drops.map((o) => el('tr', {}, el('td', {}, `${o.brand} ${o.model} ${o.load}${o.speed}, `, shopLink(o)), el('td', {}, eur(o.was)), el('td', {}, el('b', { className: 'down' }, eur(o.price))))))));
   } else if (a.compared) parts.push(el('h2', {}, 'Price drops since the check before'), el('p', { className: 'soft' }, 'None of €3 or more.'));
 
-  const notes = [`"Fitted" adds €${fit} a tyre, an estimate from ${settings.fitting.source}. It leaves out ${settings.fitting.notIncluded}.`, qty === 1 ? 'Delivery is not included. Some shops charge it on a single tyre, so check at checkout.' : `Delivery is assumed free for ${qty} tyres. Confirm it at checkout.`];
+  const notes = [!fit ? 'Prices are for the tyres only. Fitting is not included.' : `"Fitted" adds €${fit} a tyre, an estimate from ${settings.fitting.source}. It leaves out ${settings.fitting.notIncluded}.`, qty === 1 ? 'Delivery is not included. Some shops charge it on a single tyre, so check at checkout.' : `Delivery is assumed free for ${qty} tyres. Confirm it at checkout.`];
   if (a.unclear) notes.push(`${a.unclear} tyres are left out because no shop says which season they are for.`);
   if (a.extras) notes.push(`${a.extras} run-flat, ex-demo, remould or old-stock offers are left out.`);
   parts.push(el('h2', {}, 'About these prices'), notes.map((n) => el('p', { className: 'soft' }, n)),
@@ -334,6 +351,7 @@ $('size').addEventListener('blur', () => showPart(''));
 $('rating').addEventListener('input', () => { const b = $('rating'), at = b.selectionStart; b.value = b.value.toUpperCase(); b.setSelectionRange(at, at); });
 
 // The choice is remembered on this device.
+fitInput.addEventListener('change', () => { localStorage.setItem('tyre-fitting', fitInput.checked ? 'yes' : 'no'); drawResults(); fitInput.focus({ preventScroll: true }); });
 $('qty').addEventListener('change', () => { localStorage.setItem('tyre-qty', getQty()); if (settings) drawResults(); });
 
 $('search').addEventListener('submit', (e) => {
@@ -478,6 +496,7 @@ async function enter(session) {
     if (!member) { $('notice').textContent = 'You are signed in, but this account does not have access.'; $('notice').hidden = false; return; }
     if (aal?.currentLevel !== 'aal2') return await askForCode(aal?.nextLevel === 'aal2');
     settings = (await ask(sb.from('settings').select('data').single())).data;
+    fitInput.checked = localStorage.getItem('tyre-fitting') !== 'no';
     const saved = localStorage.getItem('tyre-qty');
     document.querySelector(`#qty input[value="${/^[1-4]$/.test(saved) ? saved : settings.quantity}"]`).checked = true;
     $('people').hidden = member.role !== 'owner';
