@@ -172,6 +172,24 @@ th:not(:first-child), td:not(:first-child) { text-align: right; padding-right: 0
 .eu-row { display: grid; grid-template: auto auto / 1fr 1fr 0.9fr; gap: 0.4rem 1rem; }
 .grade { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
 .grade > b { align-self: end; font-size: 0.85rem; line-height: 1.25; }
+.icon { width: 3rem; height: 3rem; align-self: end; overflow: visible; }
+.icon .body { fill: #d8342b; } .icon .glass { fill: #2a1210; } .icon .level { fill: var(--mark); transform-box: fill-box; transform-origin: bottom; transform: scaleY(0.7); animation: drain 5.5s linear infinite; }
+.icon .leaf { fill: #fff; }
+.icon .hose, .icon .flow, .icon .drop { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.icon .hose { stroke: var(--ink); stroke-width: 3; } .icon .flow { stroke: var(--mark); stroke-width: 1.4; stroke-dasharray: 2 5; animation: flow 0.9s linear infinite; }
+/* The better the grade, the longer the tank lasts. */
+.fuel[data-grade="A"] .level { animation-duration: 10s; } .fuel[data-grade="B"] .level { animation-duration: 7.5s; } .fuel[data-grade="D"] .level { animation-duration: 4s; } .fuel[data-grade="E"] .level { animation-duration: 2.8s; }
+.fuel[data-grade="A"] .flow { animation-duration: 1.8s; } .fuel[data-grade="B"] .flow { animation-duration: 1.3s; } .fuel[data-grade="D"] .flow { animation-duration: 0.65s; } .fuel[data-grade="E"] .flow { animation-duration: 0.45s; }
+@keyframes drain { 0% { transform: scaleY(1); } 88% { transform: scaleY(0.06); } 100% { transform: scaleY(1); } }
+@keyframes flow { to { stroke-dashoffset: -7; } }
+.icon .cloud { fill: #8ea0ab; animation: drift 5s ease-in-out infinite alternate; }
+.icon .drop { stroke: #2f8fe0; stroke-width: 2.4; transform: translate(-1.5px, 5px); animation: rain 0.95s linear infinite; }
+.icon .drop:nth-of-type(2) { animation-delay: -0.55s; } .icon .drop:nth-of-type(3) { animation-delay: -0.25s; } .icon .drop:nth-of-type(4) { animation-delay: -0.75s; }
+.icon .ripple { fill: none; stroke: #2f8fe0; stroke-width: 1.2; transform-box: fill-box; transform-origin: center; animation: ripple 1.9s ease-out infinite; }
+.icon .ripple + .ripple { animation-delay: -0.95s; }
+@keyframes rain { 0% { transform: translate(0, -3px); opacity: 0; } 20%, 80% { opacity: 1; } 100% { transform: translate(-3.3px, 11px); opacity: 0; } }
+@keyframes ripple { from { transform: scale(0.1); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+@keyframes drift { from { transform: translateX(-1px); } to { transform: translateX(1.5px); } }
 .bars { display: grid; gap: 2px; align-content: start; }
 .bars i { display: flex; align-items: center; height: 1.15rem; padding-left: 0.4rem; font: 700 0.75rem/1 var(--display); color: #10161a; opacity: 0.26; clip-path: polygon(0 0, calc(100% - 0.5rem) 0, 100% 50%, calc(100% - 0.5rem) 100%, 0 100%); transition: opacity 0.3s; }
 .bars i.on { opacity: 1; height: 1.6rem; font-size: 1.05rem; }

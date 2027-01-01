@@ -123,16 +123,32 @@ function drawShops() {
 }
 
 const GRADES = ['A', 'B', 'C', 'D', 'E'];
+// Small moving pictures for the label, as [shape, attributes]. The movement itself is in app.css.
+const HOSE = 'M29 20h3.5a3 3 0 0 1 3 3v11.5a3.75 3.75 0 0 0 7.5 0V17.5l-6-6';
+const ICONS = {
+  fuel: [['rect', { class: 'body', x: 8, y: 6, width: 21, height: 36, rx: 3 }], ['rect', { class: 'body', x: 5, y: 41, width: 27, height: 4, rx: 1.5 }],
+    ['rect', { class: 'glass', x: 12, y: 10, width: 13, height: 15, rx: 1.5 }], ['rect', { class: 'level', x: 12, y: 10, width: 13, height: 15, rx: 1.5 }],
+    ['path', { class: 'leaf', d: 'M13.5 37c-1-5.5 3-8 10.5-7.5 .5 6.5-3 10-8 8.5l4-4.5-5.5 5z' }], ['path', { class: 'hose', d: HOSE }], ['path', { class: 'flow', d: HOSE }]],
+  rain: [['ellipse', { class: 'ripple', cx: 17, cy: 44, rx: 7, ry: 1.6 }], ['ellipse', { class: 'ripple', cx: 32, cy: 44, rx: 7, ry: 1.6 }],
+    ...[13, 20, 27, 34].map((x) => ['path', { class: 'drop', d: `M${x + 1.5} 27l-1.5 5` }]),
+    ['path', { class: 'cloud', d: 'M13 28a8.5 8.5 0 0 1 .3-17A11.5 11.5 0 0 1 35 13.2 7.5 7.5 0 0 1 35.5 28z' }]],
+};
+function icon(name, grade) {
+  const make = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+  const svg = make('svg', { class: `icon ${name}`, viewBox: '0 0 48 48', 'data-grade': grade });
+  svg.append(...ICONS[name].map(([tag, attrs]) => make(tag, attrs)));
+  return svg;
+}
 function euLabel(l) {
   if (!l) return el('p', { className: 'soft' }, 'No shop has shown the EU label for this tyre yet. A new check may find it.');
-  const scale = (name, grade) => el('div', { className: 'grade', role: 'img', 'aria-label': `${name}: ${grade}, on a scale from A, the best, to E` }, el('b', {}, name),
+  const scale = (name, grade, pic) => el('div', { className: 'grade', role: 'img', title: name, 'aria-label': `${name}: ${grade}, on a scale from A, the best, to E` }, icon(pic, grade),
     el('div', { className: 'bars' }, GRADES.map((g) => el('i', { className: `g${g}${g === grade ? ' on' : ''}` }, g))));
   return el('section', { className: 'eu' }, el('h3', {}, 'EU tyre label'),
-    el('div', { className: 'eu-row' }, scale('Fuel efficiency', l.fuel), scale('Wet grip', l.wet),
+    el('div', { className: 'eu-row' }, scale('Fuel efficiency', l.fuel, 'fuel'), scale('Wet grip', l.wet, 'rain'),
       el('div', { className: 'grade', role: 'img', 'aria-label': `Outside noise: ${l.noise} decibels${l.noiseClass ? `, class ${l.noiseClass}, where A is the quietest and C the loudest` : ''}` }, el('b', {}, 'Outside noise'), el('div', {},
         el('div', { className: 'noise' }, el('span', { className: 'figure' }, String(l.noise)), ' dB'),
         l.noiseClass ? el('div', { className: 'waves' }, ['A', 'B', 'C'].map((c) => el('i', { className: c === l.noiseClass ? 'on' : '' }, c))) : ''))),
-    el('p', { className: 'soft' }, l.varies ? `A is best. Versions of this tyre are rated differently. This is the one at ${l.shop}, so check the label on the shop's page before you buy.` : 'A is best. For noise, fewer decibels is quieter.'));
+    el('p', { className: 'soft' }, l.varies ? `Pump: fuel efficiency. Cloud: wet grip. A is best. Versions of this tyre are rated differently. This is the one at ${l.shop}, so check the label on the shop's page before you buy.` : 'Pump: fuel efficiency. Cloud: wet grip. A is best. For noise, fewer decibels is quieter.'));
 }
 
 function tyreRow(t, qty, fit, i) {
