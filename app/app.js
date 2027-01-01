@@ -122,6 +122,19 @@ function drawShops() {
   })));
 }
 
+const GRADES = ['A', 'B', 'C', 'D', 'E'];
+function euLabel(l) {
+  if (!l) return el('p', { className: 'soft' }, 'No shop has shown the EU label for this tyre yet. A new check may find it.');
+  const scale = (name, grade) => el('div', { className: 'grade', role: 'img', 'aria-label': `${name}: ${grade}, on a scale from A, the best, to E` }, el('b', {}, name),
+    el('div', { className: 'bars' }, GRADES.map((g) => el('i', { className: `g${g}${g === grade ? ' on' : ''}` }, g))));
+  return el('section', { className: 'eu' }, el('h3', {}, 'EU tyre label'),
+    el('div', { className: 'eu-row' }, scale('Fuel efficiency', l.fuel), scale('Wet grip', l.wet),
+      el('div', { className: 'grade', role: 'img', 'aria-label': `Outside noise: ${l.noise} decibels${l.noiseClass ? `, class ${l.noiseClass}, where A is the quietest and C the loudest` : ''}` }, el('b', {}, 'Outside noise'), el('div', {},
+        el('div', { className: 'noise' }, el('span', { className: 'figure' }, String(l.noise)), ' dB'),
+        l.noiseClass ? el('div', { className: 'waves' }, ['A', 'B', 'C'].map((c) => el('i', { className: c === l.noiseClass ? 'on' : '' }, c))) : ''))),
+    el('p', { className: 'soft' }, l.varies ? `A is best. Versions of this tyre are rated differently. This is the one at ${l.shop}, so check the label on the shop's page before you buy.` : 'A is best. For noise, fewer decibels is quieter.'));
+}
+
 function tyreRow(t, qty, fit, i) {
   const more = el('div', { className: 'more' });
   const row = el('details', { className: 'tyre' },
@@ -133,7 +146,7 @@ function tyreRow(t, qty, fit, i) {
   row.style.setProperty('--i', Math.min(i, 9));
   row.addEventListener('toggle', async () => {
     if (!row.open || more.childElementCount) return;
-    more.append(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Shop'), el('th', {}, 'Each'), el('th', {}, `${qty} fitted`))),
+    more.append(euLabel(t.label), el('h3', {}, 'Where to buy'), el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Shop'), el('th', {}, 'Each'), el('th', {}, `${qty} fitted`))),
       el('tbody', {}, t.shops.map((o) => el('tr', {}, el('td', {}, shopLink(o)), el('td', {}, eur(o.price)), el('td', {}, eur((o.price + fit) * qty)))))));
     const esc = (s) => s.replace(/[\\%_]/g, '\\$&');
     try {
@@ -169,7 +182,7 @@ function drawResults() {
     const moved = w.change === null ? '' : Math.abs(w.change) < 0.005 ? 'Same as the check before.' : `${w.change < 0 ? 'Down' : 'Up'} ${eur(Math.abs(w.change))} each since the check before.`;
     parts.push(el('section', { className: 'watch' }, el('h2', {}, `${w.brand} ${w.model}`),
       best ? [el('p', { className: 'big' }, total, ` for ${qty} fitted`), el('p', {}, `${eur(best.price)} each at `, shopLink(best), '. ', el('span', { className: w.change < 0 ? 'down' : '' }, moved)),
-        w.shops.length > 1 ? el('p', { className: 'soft' }, 'Also: ', w.shops.slice(1, 5).map((o, i) => [i ? ', ' : '', shopLink(o), ` ${eur(o.price)}`]).flat()) : '']
+        w.shops.length > 1 ? el('p', { className: 'soft' }, 'Also: ', w.shops.slice(1, 5).map((o, i) => [i ? ', ' : '', shopLink(o), ` ${eur(o.price)}`]).flat()) : '', w.label ? euLabel(w.label) : '']
         : el('p', {}, 'No price found that meets your rating in the latest check.')));
   }
 

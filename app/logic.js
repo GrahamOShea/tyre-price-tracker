@@ -51,6 +51,16 @@ export function editSize(digits, text, raw, caret, forward = false) {
   return { digits: next, caret: PLACES[Math.max(0, at)] ?? SHAPE.length, adding: false };
 }
 
+// The EU label for one tyre, from whichever shops show it. Starts with the cheapest offer's own version of the tyre.
+export function labelFor(offers, known) {
+  const has = (o) => o.fuel && o.wet && o.noise, same = (a, b) => a.fuel === b.fuel && a.wet === b.wet && a.noise === b.noise;
+  const top = offers[0], rated = [...offers, ...known].filter(has);
+  const pick = (has(top) && top) || (top.ean && rated.find((o) => o.ean === top.ean)) || rated[0];
+  if (!pick) return null;
+  const { fuel, wet, noise } = pick;
+  return { fuel, wet, noise, noiseClass: pick.noise_class ?? rated.find((o) => same(o, pick) && o.noise_class)?.noise_class ?? '', shop: pick.shop, varies: rated.some((o) => !same(o, pick)) };
+}
+
 export function parseRating(s) {
   const m = /^\s*(\d{2,3})\s*([A-Z])\s*$/i.exec(s);
   return m && SPEEDS.includes(m[2].toUpperCase()) ? { minLoad: +m[1], minSpeed: m[2].toUpperCase() } : null;
@@ -103,13 +113,17 @@ export function analyse({ mine, rating, settings, latest, before, offers }) {
   const earlier = rows.filter((o) => oldIds.has(o.check_id) && suits(o, zone));
   const normal = current.filter((o) => !special(o));
 
+  const rated = new Map(); // ratings belong to the tyre, not the day, so an earlier check can fill a gap
+  for (const o of rows) if (o.fuel && !special(o)) { const k = tyreKey(o); if (!rated.has(k)) rated.set(k, []); rated.get(k).push(o); }
+  const withLabel = (list) => labelFor(list, rated.get(tyreKey(list[0])) ?? []);
+
   const groups = new Map();
   for (const o of normal) { const k = tyreKey(o); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); }
   const tyres = [...groups.values()].map((g) => {
     g.sort((a, b) => a.price - b.price);
     const shops = g.filter((o, i) => g.findIndex((x) => x.shop === o.shop) === i);
     const season = g.find((o) => o.season)?.season ?? '';
-    return { ...g[0], season, tier: tierOf(g[0]), shops, odd: shops.length > 1 && g[0].price < shops[1].price * 0.8 };
+    return { ...g[0], season, tier: tierOf(g[0]), shops, label: withLabel(g), odd: shops.length > 1 && g[0].price < shops[1].price * 0.8 };
   }).sort((a, b) => a.price - b.price);
 
   const watched = zone.watch.map((w) => {
@@ -117,7 +131,7 @@ export function analyse({ mine, rating, settings, latest, before, offers }) {
     const found = normal.filter(isIt).sort((a, b) => a.price - b.price);
     const shops = found.filter((o, i) => found.findIndex((x) => x.shop === o.shop) === i);
     const past = earlier.filter(isIt).map((o) => o.price);
-    return { brand: w.brand, model: w.model, shops, change: shops.length && past.length ? shops[0].price - Math.min(...past) : null };
+    return { brand: w.brand, model: w.model, shops, label: shops.length ? withLabel(found) : null, change: shops.length && past.length ? shops[0].price - Math.min(...past) : null };
   });
 
   // Compared shop by shop, so a shop that was missed can't look like a price change.
